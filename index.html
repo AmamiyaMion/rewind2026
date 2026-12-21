@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026. — Rewind Motion Typography</title>
+  <style>
+    /* =========================================================================
+       BASE TOKENS & TYPOGRAPHY
+       风格：十年前扁平 / 地铁导向牌式清爽质感（暖米白纯底、克制、低信息密度）
+    ========================================================================= */
+    :root {
+      --bg-paper: #F4F2EC;
+      --bg-dim: #D2CEC4;
+      --bg-black: #000000;
+
+      --ink-primary: #1E1E1C;
+      --ink-secondary: #4D4B45;
+      --ink-faint: rgba(30, 30, 28, 0.58);
+      --ink-hairline: rgba(30, 30, 28, 0.22);
+      --ink-bar-fill: rgba(30, 30, 28, 0.82);
+
+      --ink-dark-primary: #F0EEE8;
+      --ink-dark-secondary: #B4B2AA;
+
+      /* 低饱和度 Trans pride 配色（用于展开段落渐变与片尾 NixOS 徽标） */
+      --trans-blue: #89C4E8;
+      --trans-pink: #EBAAC0;
+      --trans-white: #F0EDE6;
+
+      --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Noto Sans CJK SC',
+        'Source Han Sans SC', 'Source Han Sans CN', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-mono: 'Maple Mono Normal NF', 'Fira Code', 'JetBrains Mono', 'SF Mono',
+        'Noto Sans Mono CJK SC', ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+
+      --ease-metro: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-soft: cubic-bezier(0.33, 0, 0.2, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-weight: 300;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      user-select: none;
+    }
+
+    /* 录屏播放中彻底隐藏鼠标指针 */
+    body.recording-active {
+      cursor: none !important;
+    }
+    body.recording-active * {
+      cursor: none !important;
+    }
+
+    /* 仅在 ?t= 静态定格调试模式下跳过过渡时长，便于即时查看稳态画面 */
+    body.static-preview #stage,
+    body.static-preview #stage *,
+    body.static-preview #bloom-layer {
+      transition: none !important;
+    }
+
+    /* =========================================================================
+       STAGE & BACKGROUND LAYERS
+    ========================================================================= */
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-paper);
+      transition: background-color 1.8s var(--ease-soft);
+    }
+
+    /* 段落二：停下来 — 亮度微微压暗一格 */
+    #stage[data-theme="dim"] {
+      background-color: var(--bg-dim);
+      transition: background-color 2.2s var(--ease-soft);
+    }
+
+    /* 段落五：展开（认识自己）— 极其柔和地晕开低饱和度 浅蓝 -> 浅粉 -> 暖白 渐变 */
+    #bloom-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 75% 75% at 15% 24%, rgba(160, 206, 236, 0.58) 0%, transparent 62%),
+        radial-gradient(ellipse 75% 75% at 84% 38%, rgba(238, 184, 204, 0.54) 0%, transparent 64%),
+        radial-gradient(ellipse 80% 70% at 50% 92%, rgba(249, 246, 239, 0.72) 0%, transparent 65%),
+        linear-gradient(125deg, #CDE3F2 0%, #DFDCE8 38%, #F2D7E1 64%, #F7F3EB 100%);
+      background-size: 112% 112%;
+      background-position: 0% 50%;
+      transition: opacity 3.2s var(--ease-soft);
+      will-change: opacity, background-position;
+    }
+
+    #stage[data-theme="bloom"] #bloom-layer {
+      opacity: 1;
+      animation: bloom-drift 26s ease-in-out infinite alternate;
+    }
+
+    #stage[data-theme="outro"] #bloom-layer {
+      opacity: 0;
+      transition: opacity 2.6s var(--ease-soft);
+    }
+
+    @keyframes bloom-drift {
+      0%   { background-position: 0% 48%; }
+      100% { background-position: 100% 54%; }
+    }
+
+    /* 段落七：片尾铭牌 — 干脆利落 0ms 硬切纯黑底 */
+    #stage[data-theme="black"] {
+      background-color: var(--bg-black) !important;
+      transition: none !important;
+    }
+    #stage[data-theme="black"] #bloom-layer {
+      opacity: 0 !important;
+      transition: none !important;
+    }
+
+    /* 动态画布层：开场降噪网格、舞萌 Slide 轨道 & 间奏音频起伏细线 */
+    #fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* 背景单色半透明视觉彩蛋层（迪拉熊 / NixOS / Debian） */
+    #bg-motifs {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 3;
+      color: var(--ink-primary);
+    }
+
+    #motif-derakkuma {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: clamp(134px, 12.2vw, 214px);
+      height: auto;
+      opacity: 0;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    .bg-watermark {
+      position: absolute;
+      right: 6.5vw;
+      bottom: 5.5vh;
+      height: auto;
+      opacity: 0;
+      will-change: transform, opacity;
+      pointer-events: none;
+      transform-origin: center center;
+    }
+
+    #motif-nixos {
+      width: clamp(260px, 26vw, 415px);
+    }
+
+    #motif-debian {
+      right: 7.5vw;
+      width: clamp(230px, 24vw, 380px);
+    }
+
+    /* =========================================================================
+       CORNER TAG（段落三：转折 — 地铁导向牌式角落标签）
+    ========================================================================= */
+    #corner-tag {
+      position: absolute;
+      top: 8.5vh;
+      left: 7.5vw;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 0.75em;
+      font-family: var(--font-mono);
+      font-size: clamp(15px, 1.3vw, 22px);
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+      opacity: 0;
+      transform: translateY(5px);
+      transition: opacity 0.28s var(--ease-metro), transform 0.28s var(--ease-metro);
+      pointer-events: none;
+    }
+
+    #corner-tag::before {
+      content: "";
+      display: inline-block;
+      width: 1.5em;
+      height: 1.8px;
+      background-color: currentColor;
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+
+    #corner-tag.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       MAIN TEXT CONTAINER（单屏单句，充足留白）
+    ========================================================================= */
+    #center-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 9vw;
+      pointer-events: none;
+    }
+
+    /* 段落二：日期落在正上方，绝对定位锚定在文案上方，确保主文案始终严格光学居中 */
+    #line-anchor {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    #top-date {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translate(-50%, 4px);
+      margin-bottom: 1.4em;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: clamp(15px, 1.3vw, 22px);
+      font-weight: 400;
+      letter-spacing: 0.1em;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+      opacity: 0;
+      transition: opacity 0.32s var(--ease-metro), transform 0.32s var(--ease-metro);
+    }
+
+    #top-date.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* 主文案 */
+    #main-line {
+      max-width: min(82vw, 1340px);
+      text-align: center;
+      font-family: var(--font-sans);
+      font-weight: 300;
+      font-size: clamp(24px, 2.75vw, 46px);
+      line-height: 1.62;
+      letter-spacing: 0.045em;
+      color: var(--ink-primary);
+      text-wrap: balance;
+      opacity: 0;
+      transform: translateY(10px);
+      will-change: opacity, transform;
+    }
+
+    #main-line.enter-default {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.28s var(--ease-metro), transform 0.32s var(--ease-metro);
+    }
+
+    #main-line.enter-snap {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.16s var(--ease-metro), transform 0.18s var(--ease-metro);
+    }
+
+    #main-line.enter-slow {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.44s var(--ease-soft), transform 0.48s var(--ease-metro);
+    }
+
+    /* "大脑就会自动降帧" — 极克制的阶梯感入场 */
+    #main-line.enter-stepped {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.28s steps(4, end), transform 0.28s steps(4, end);
+    }
+
+    #main-line.leave-clean {
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+    }
+
+    #main-line.leave-instant {
+      opacity: 0;
+      transform: translateY(0);
+      transition: none;
+    }
+
+    /* 特殊字形变体（英文等宽与汉语正文保持视觉字号统一） */
+    #main-line.variant-year {
+      font-family: var(--font-mono);
+      font-weight: 400;
+      font-size: clamp(36px, 4.2vw, 68px);
+      letter-spacing: 0.12em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #main-line.variant-mono {
+      font-family: var(--font-mono);
+      font-weight: 300;
+      font-size: clamp(24px, 2.75vw, 46px);
+      letter-spacing: 0.02em;
+      color: var(--ink-primary);
+    }
+
+    #main-line.variant-focus {
+      font-weight: 300;
+      font-size: clamp(34px, 4.15vw, 66px);
+      letter-spacing: 0.16em;
+      padding-left: 0.16em; /* 视觉居中补偿 letter-spacing */
+    }
+
+    #main-line.variant-loading {
+      font-family: var(--font-mono);
+      font-weight: 300;
+      font-size: clamp(24px, 2.75vw, 46px);
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #main-line.variant-greeting {
+      font-weight: 300;
+      font-size: clamp(30px, 3.5vw, 56px);
+      letter-spacing: 0.12em;
+      padding-left: 0.12em;
+    }
+
+    /* 段落四（留白）时，主文案微微上浮以给下方音频细线让出优雅呼吸空间 */
+    #center-stage.interlude-layout {
+      transform: translateY(-4.5vh);
+      transition: transform 0.8s var(--ease-soft);
+    }
+
+    /* =========================================================================
+       WEAK-BEAT ASIDE FLASH（括号碎碎念：弱拍极小极浅闪现 ~0.55s）
+    ========================================================================= */
+    #aside-flash {
+      position: absolute;
+      left: 50%;
+      top: 53.5%;
+      transform: translate(-50%, -50%);
+      z-index: 7;
+      font-family: var(--font-sans);
+      font-weight: 300;
+      font-size: clamp(16px, 1.35vw, 22px);
+      letter-spacing: 0.05em;
+      color: var(--ink-faint);
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.07s linear;
+    }
+
+    #aside-flash.visible {
+      opacity: 1;
+    }
+
+    /* =========================================================================
+       OUTRO 99% HAIRLINE PROGRESS BAR（尾奏：精准停在 99%，永不跳到 100%）
+    ========================================================================= */
+    #outro-progress {
+      position: absolute;
+      left: 50%;
+      bottom: 8.2vh;
+      transform: translateX(-50%);
+      width: min(52vw, 620px);
+      z-index: 6;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s var(--ease-soft);
+    }
+
+    #outro-progress.visible {
+      opacity: 1;
+    }
+
+    #outro-progress.hard-hide {
+      opacity: 0 !important;
+      transition: none !important;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      margin-bottom: 9px;
+      font-family: var(--font-mono);
+      font-size: clamp(13px, 1.1vw, 18px);
+      letter-spacing: 0.08em;
+      color: var(--ink-secondary);
+      opacity: 0.9;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 3px;
+      background-color: var(--ink-hairline);
+      overflow: hidden;
+    }
+
+    #progress-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 100%;
+      width: 0%;
+      background-color: var(--ink-bar-fill);
+    }
+
+    /* =========================================================================
+       MINIMALIST CAT EARS EASTER EGG（元旦快乐一屏右下角圆润可爱极简小猫耳）
+    ========================================================================= */
+    #cat-ears {
+      position: absolute;
+      right: 5.0vw;
+      bottom: 5.2vh;
+      width: clamp(72px, 6.2vw, 108px);
+      height: auto;
+      z-index: 6;
+      color: var(--ink-primary);
+      opacity: 0;
+      transform: translateY(5px) rotate(-4deg);
+      pointer-events: none;
+      transition: opacity 0.85s var(--ease-soft), transform 0.85s var(--ease-soft);
+    }
+
+    #cat-ears.visible {
+      opacity: 0.64;
+      transform: translateY(0) rotate(-4deg);
+    }
+
+    #cat-ears.hard-hide {
+      opacity: 0 !important;
+      transition: none !important;
+    }
+
+    /* =========================================================================
+       CREDITS PLATE（段落七：硬切纯黑底 + 行内蓝粉白 NixOS 矢量 Logo）
+    ========================================================================= */
+    #credits-plate {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-black);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      /* 硬切无淡入淡出 */
+      transition: none;
+    }
+
+    #credits-plate.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .credits-inner {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: clamp(15px, 1.3vw, 21px);
+      font-weight: 400;
+      line-height: 1.95;
+      letter-spacing: 0.03em;
+      color: var(--ink-dark-primary);
+    }
+
+    .credits-block + .credits-block {
+      margin-top: 1.65em;
+    }
+
+    .credits-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      white-space: pre;
+    }
+
+    .credits-muted {
+      color: var(--ink-dark-secondary);
+    }
+
+    /* 行内正经 NixOS SVG 徽标：与字高略齐平且垂直居中，扁平锐利无发光 */
+    .nixos-inline-logo {
+      display: inline-block;
+      width: 1.28em;
+      height: 1.28em;
+      margin: 0 0.34em;
+      vertical-align: middle;
+      flex-shrink: 0;
+      transform-origin: center center;
+    }
+
+    /* 硬切显现时沿六重对称精准旋转 60° 咬合到位 */
+    #credits-plate.active .nixos-inline-logo {
+      animation: nix-snap-60 0.56s var(--ease-metro) forwards;
+    }
+
+    @keyframes nix-snap-60 {
+      0%   { transform: rotate(-60deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    /* =========================================================================
+       INITIAL CONTROL PANEL（简洁初始控制界面，开始播放后彻底隐藏）
+    ========================================================================= */
+    #setup-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-paper);
+      padding: 24px;
+      transition: opacity 0.25s ease;
+    }
+
+    #setup-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .setup-card {
+      width: min(92vw, 520px);
+      border: 1px solid rgba(34, 34, 32, 0.14);
+      background-color: rgba(255, 255, 255, 0.46);
+      padding: 34px 36px 30px;
+    }
+
+    .setup-kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--ink-secondary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .setup-title {
+      font-size: 24px;
+      font-weight: 300;
+      letter-spacing: 0.04em;
+      color: var(--ink-primary);
+      margin-bottom: 6px;
+    }
+
+    .setup-desc {
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--ink-secondary);
+      margin-bottom: 24px;
+    }
+
+    .drop-zone {
+      display: block;
+      position: relative;
+      border: 1px dashed rgba(34, 34, 32, 0.26);
+      padding: 18px 16px;
+      margin-bottom: 18px;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--ink-primary);
+      background-color: rgba(34, 34, 32, 0.03);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .drop-label {
+      font-size: 13px;
+      color: var(--ink-primary);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .drop-status {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .drop-status.ready {
+      color: #265947;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--ink-primary);
+      background: transparent;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.05em;
+      padding: 11px 16px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary {
+      flex: 1;
+      background-color: var(--ink-primary);
+      color: var(--bg-paper);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: #383834;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: rgba(34, 34, 32, 0.06);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .setup-options {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(34, 34, 32, 0.1);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+    }
+
+    .checkbox-label input {
+      accent-color: var(--ink-primary);
+      cursor: pointer;
+    }
+
+    .shortcuts-hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-top: 12px;
+      line-height: 1.8;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 0 5px;
+      border: 1px solid rgba(34, 34, 32, 0.22);
+      font-size: 10px;
+      line-height: 1.5;
+      margin: 0 2px;
+    }
+
+    /* =========================================================================
+       OPTIONAL PREVIEW / SCRUB HUD（仅勾选“调轴预览模式”时显示，录屏默认完全关闭）
+    ========================================================================= */
+    #preview-hud {
+      position: fixed;
+      left: 20px;
+      right: 20px;
+      bottom: 18px;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 14px;
+      background: rgba(244, 242, 236, 0.9);
+      border: 1px solid rgba(34, 34, 32, 0.16);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-primary);
+      backdrop-filter: blur(6px);
+    }
+
+    #preview-hud.enabled {
+      display: flex;
+    }
+
+    #hud-scrub {
+      flex: 1;
+      accent-color: var(--ink-primary);
+      cursor: pointer;
+    }
+
+    #hud-time {
+      min-width: 112px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #hud-cue {
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink-secondary);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================================
+       MAIN STAGE
+  ========================================================================= -->
+  <main id="stage" data-theme="paper" aria-live="polite">
+    <div id="bloom-layer"></div>
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- 段落三背景单色半透明视觉彩蛋（舞萌迪拉熊 / NixOS / Debian） -->
+    <div id="bg-motifs" aria-hidden="true">
+      <!-- 舞萌 DX 迪拉熊图标（单色半透明精确复刻：16 格交替 8 键环 + 内嵌圆耳 + 经典呆萌豆眼人字嘴 + 4:30 双点细节） -->
+      <svg id="motif-derakkuma" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- 单格 22.5° 环形扇区（居中于 12 点方向，r=74..104） -->
+          <path id="dk-wedge"
+            d="M 105.56 47.42 L 99.71 18.00 A 104 104 0 0 1 140.29 18.00 L 134.44 47.42 A 74 74 0 0 0 105.56 47.42 Z" />
+          <!-- 连续圆脸 + 左右双耳凸起轮廓（精确圆弧相切拼接） -->
+          <path id="dk-face-contour"
+            d="M 79.95 57.77 A 74 74 0 0 1 160.05 57.77 A 14.5 14.5 0 1 1 180.79 77.81 A 74 74 0 1 1 59.21 77.81 A 14.5 14.5 0 1 1 79.95 57.77 Z" />
+          <!-- 透明镂空遮罩：从条纹环中精准切出双耳凸起，保持纯单色半透明无白底遮挡 -->
+          <mask id="dk-ring-mask">
+            <rect x="0" y="0" width="240" height="240" fill="#ffffff" />
+            <use href="#dk-face-contour" fill="#000000" />
+          </mask>
+        </defs>
+
+        <!-- 16 格交替条纹环与分隔线（经双耳轮廓镂空遮罩裁切） -->
+        <g mask="url(#dk-ring-mask)">
+          <!-- 8 个浅灰间隔扇区（0°, 45°, 90°, ...） -->
+          <g fill="currentColor" fill-opacity="0.09" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round">
+            <use href="#dk-wedge" transform="rotate(0 120 120)" />
+            <use href="#dk-wedge" transform="rotate(45 120 120)" />
+            <use href="#dk-wedge" transform="rotate(90 120 120)" />
+            <use href="#dk-wedge" transform="rotate(135 120 120)" />
+            <use href="#dk-wedge" transform="rotate(180 120 120)" />
+            <use href="#dk-wedge" transform="rotate(225 120 120)" />
+            <use href="#dk-wedge" transform="rotate(270 120 120)" />
+            <use href="#dk-wedge" transform="rotate(315 120 120)" />
+          </g>
+          <!-- 8 个深色按键扇区（22.5°, 67.5°, ... 对应 maimai 8 键） -->
+          <g fill="currentColor" fill-opacity="0.44" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round">
+            <use href="#dk-wedge" transform="rotate(22.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(67.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(112.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(157.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(202.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(247.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(292.5 120 120)" />
+            <use href="#dk-wedge" transform="rotate(337.5 120 120)" />
+          </g>
+          <!-- 4:30 浅色格内的标志性双小圆点细节 -->
+          <circle cx="186.4" cy="176.2" r="2.8" fill="currentColor" />
+          <circle cx="176.2" cy="186.4" r="2.8" fill="currentColor" />
+        </g>
+
+        <!-- 外圈粗轮廓 & 圆脸带双耳连续粗轮廓 -->
+        <circle cx="120" cy="120" r="104" stroke="currentColor" stroke-width="7.8" />
+        <use href="#dk-face-contour" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="7.2" stroke-linejoin="round" />
+
+        <!-- 经典低位呆萌五官：宽距圆豆眼 + 小鼻 + 人字嘴 -->
+        <circle cx="84" cy="136" r="8.6" fill="currentColor" />
+        <circle cx="156" cy="136" r="8.6" fill="currentColor" />
+        <path d="M 112.8 134 C 112.8 131.2, 127.2 131.2, 127.2 134 C 127.2 137.8, 122.6 142.8, 120 142.8 C 117.4 142.8, 112.8 137.8, 112.8 134 Z" fill="currentColor" />
+        <path d="M 120 140 L 120 149.5 M 111 157.5 L 120 149 L 129 157.5" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+
+      <!-- NixCN Meetup 背景单色半透明 NixOS Logo -->
+      <svg id="motif-nixos" class="bg-watermark" viewBox="-6 -6 514 514" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <path id="nix-lambda-bg"
+            d="M 153.26,256.45 l 122.19683,211.67512 -56.15706,0.5268 -32.6236,-56.8692 -32.85645,56.5653 -27.90237,-0.011 -14.29086,-24.6896 46.81047,-80.4901 -33.22946,-57.8257 z" />
+        </defs>
+        <g fill="currentColor" fill-rule="evenodd">
+          <use href="#nix-lambda-bg" transform="rotate(0 251 251)" />
+          <use href="#nix-lambda-bg" transform="rotate(60 251 251)" />
+          <use href="#nix-lambda-bg" transform="rotate(120 251 251)" />
+          <use href="#nix-lambda-bg" transform="rotate(180 251 251)" />
+          <use href="#nix-lambda-bg" transform="rotate(240 251 251)" />
+          <use href="#nix-lambda-bg" transform="rotate(300 251 251)" />
+        </g>
+      </svg>
+
+      <!-- MiniDebconf Beijing 2026 背景单色半透明 Debian 官方漩涡 Logo -->
+      <svg id="motif-debian" class="bg-watermark" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path fill="currentColor" d="M13.88 12.685c-.4 0 .08.2.601.28c.14-.1.27-.22.39-.33a3 3 0 0 1-.99.05m2.14-.53c.23-.33.4-.69.47-1.06c-.06.27-.2.5-.33.73c-.75.47-.07-.27 0-.56c-.8 1.01-.11.6-.14.89m.781-2.05c.05-.721-.14-.501-.2-.221c.07.04.13.5.2.22M12.38.31c.2.04.45.07.42.12c.23-.05.28-.1-.43-.12m.43.12l-.15.03l.14-.01V.43m6.633 9.944c.02.64-.2.95-.38 1.5l-.35.181c-.28.54.03.35-.17.78c-.44.39-1.34 1.22-1.62 1.301c-.201 0 .14-.25.19-.34c-.591.4-.481.6-1.371.85l-.03-.06c-2.221 1.04-5.303-1.02-5.253-3.842c-.03.17-.07.13-.12.2a3.55 3.55 0 0 1 2.001-3.501a3.36 3.36 0 0 1 3.732.48a3.34 3.34 0 0 0-2.721-1.3c-1.18.01-2.281.76-2.651 1.57c-.6.38-.67 1.47-.93 1.661c-.361 2.601.66 3.722 2.38 5.042c.27.19.08.21.12.35a4.7 4.7 0 0 1-1.53-1.16c.23.33.47.66.8.91c-.55-.18-1.27-1.3-1.48-1.35c.93 1.66 3.78 2.921 5.261 2.3a6.2 6.2 0 0 1-2.33-.28c-.33-.16-.77-.51-.7-.57a5.802 5.803 0 0 0 5.902-.84c.44-.35.93-.94 1.07-.95c-.2.32.04.16-.12.44c.44-.72-.2-.3.46-1.24l.24.33c-.09-.6.74-1.321.66-2.262c.19-.3.2.3 0 .97c.29-.74.08-.85.15-1.46c.08.2.18.42.23.63c-.18-.7.2-1.2.28-1.6c-.09-.05-.28.3-.32-.53c0-.37.1-.2.14-.28c-.08-.05-.26-.32-.38-.861c.08-.13.22.33.34.34c-.08-.42-.2-.75-.2-1.08c-.34-.68-.12.1-.4-.3c-.34-1.091.3-.25.34-.74c.54.77.84 1.96.981 2.46c-.1-.6-.28-1.2-.49-1.76c.16.07-.26-1.241.21-.37A7.82 7.82 0 0 0 17.702 1.6c.18.17.42.39.33.42c-.75-.45-.62-.48-.73-.67c-.61-.25-.65.02-1.06 0C15.082.73 14.862.8 13.8.4l.05.23c-.77-.25-.9.1-1.73 0c-.05-.04.27-.14.53-.18c-.741.1-.701-.14-1.431.03c.17-.13.36-.21.55-.32c-.6.04-1.44.35-1.18.07C9.6.68 7.847 1.3 6.867 2.22L6.838 2c-.45.54-1.96 1.611-2.08 2.311l-.131.03c-.23.4-.38.85-.57 1.261c-.3.52-.45.2-.4.28c-.6 1.22-.9 2.251-1.16 3.102c.18.27 0 1.65.07 2.76c-.3 5.463 3.84 10.776 8.363 12.006c.67.23 1.65.23 2.49.25c-.99-.28-1.12-.15-2.08-.49c-.7-.32-.85-.7-1.34-1.13l.2.35c-.971-.34-.57-.42-1.361-.67l.21-.27c-.31-.03-.83-.53-.97-.81l-.34.01c-.41-.501-.63-.871-.61-1.161l-.111.2c-.13-.21-1.52-1.901-.8-1.511c-.13-.12-.31-.2-.5-.55l.14-.17c-.35-.44-.64-1.02-.62-1.2c.2.24.32.3.45.33c-.88-2.172-.93-.12-1.601-2.202l.15-.02c-.1-.16-.18-.34-.26-.51l.06-.6c-.63-.74-.18-3.102-.09-4.402c.07-.54.53-1.1.88-1.981l-.21-.04c.4-.71 2.341-2.872 3.241-2.761c.43-.55-.09 0-.18-.14c.96-.991 1.26-.7 1.901-.88c.7-.401-.6.16-.27-.151c1.2-.3.85-.7 2.421-.85c.16.1-.39.14-.52.26c1-.49 3.151-.37 4.562.27c1.63.77 3.461 3.011 3.531 5.132l.08.02c-.04.85.13 1.821-.17 2.711l.2-.42M9.54 13.236l-.05.28c.26.35.47.73.8 1.01c-.24-.47-.42-.66-.75-1.3m.62-.02c-.14-.15-.22-.34-.31-.52c.08.32.26.6.43.88zm10.945-2.382l-.07.15c-.1.76-.34 1.511-.69 2.212c.4-.73.65-1.541.75-2.362M12.45.12c.27-.1.66-.05.95-.12c-.37.03-.74.05-1.1.1zM3.006 5.142c.07.57-.43.8.11.42c.3-.66-.11-.18-.1-.42m-.64 2.661c.12-.39.15-.62.2-.84c-.35.44-.17.53-.2.83"/>
+      </svg>
+    </div>
+
+    <!-- 段落三：角落日期/地点标签 -->
+    <div id="corner-tag"></div>
+
+    <!-- 中央单句文案区 -->
+    <section id="center-stage">
+      <div id="line-anchor">
+        <div id="top-date"></div>
+        <div id="main-line"></div>
+      </div>
+    </section>
+
+    <!-- 弱拍括号碎碎念闪现层 -->
+    <div id="aside-flash"></div>
+
+    <!-- 段落六：底部极细进度条（精准锁定 99%） -->
+    <div id="outro-progress">
+      <div class="progress-meta">
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- 段落六：元旦快乐一屏右下角可爱微尖极简小猫耳 -->
+    <svg id="cat-ears" viewBox="0 0 96 46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <!-- 柔尖微外翘内耳淡色填充 -->
+      <path d="M 15.5 32 C 15.2 23.5, 17 16.5, 20 13.6 C 21.1 12.6, 22.5 12.9, 23.5 14.1 C 26.8 18, 29.8 22.8, 31.8 27.8 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M 80.5 32 C 80.8 23.5, 79 16.5, 76 13.6 C 74.9 12.6, 73.5 12.9, 72.5 14.1 C 69.2 18, 66.2 22.8, 64.2 27.8 Z" fill="currentColor" fill-opacity="0.16" />
+      <!-- 两笔微尖圆角猫耳外轮廓 -->
+      <path d="M 7 39 C 6 24.5, 10.2 12.5, 17.4 6.6 C 19.4 5.0, 22.0 5.4, 23.8 7.3 C 29.8 13.5, 35.2 20.4, 39.2 28.5" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 56.8 28.5 C 60.8 20.4, 66.2 13.5, 72.2 7.3 C 74.0 5.4, 76.6 5.0, 78.6 6.6 C 85.8 12.5, 90 24.5, 89 39" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+
+    <!-- 段落七：硬切纯黑底片尾铭牌 + 行内蓝粉白 NixOS 矢量 Logo -->
+    <section id="credits-plate" aria-label="片尾铭牌">
+      <div class="credits-inner">
+        <div class="credits-block">
+          <div class="credits-line">
+            <span>made on</span>
+            <!-- 官方 NixOS Snowflake 矢量几何（6 个 λ 对称分配低饱和浅蓝 / 浅粉 / 暖白） -->
+            <svg class="nixos-inline-logo" viewBox="-6 -6 514 514" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NixOS Logo">
+              <defs>
+                <path id="nix-lambda"
+                  d="M 153.26,256.45 l 122.19683,211.67512 -56.15706,0.5268 -32.6236,-56.8692 -32.85645,56.5653 -27.90237,-0.011 -14.29086,-24.6896 46.81047,-80.4901 -33.22946,-57.8257 z" />
+              </defs>
+              <g fill-rule="evenodd">
+                <use href="#nix-lambda" fill="#89C4E8" transform="rotate(0 251 251)" />
+                <use href="#nix-lambda" fill="#EBAAC0" transform="rotate(60 251 251)" />
+                <use href="#nix-lambda" fill="#F0EDE6" transform="rotate(120 251 251)" />
+                <use href="#nix-lambda" fill="#89C4E8" transform="rotate(180 251 251)" />
+                <use href="#nix-lambda" fill="#EBAAC0" transform="rotate(240 251 251)" />
+                <use href="#nix-lambda" fill="#F0EDE6" transform="rotate(300 251 251)" />
+              </g>
+            </svg>
+            <span>NixOS</span>
+          </div>
+          <div class="credits-line">made with FLOSS</div>
+          <div class="credits-line credits-muted">Assisted-by: Antigravity(gemini-4-neon xhigh)</div>
+        </div>
+
+        <div class="credits-block">
+          <div class="credits-line">copyleft (ↄ) 2026 Amamiya Mion</div>
+          <div class="credits-line credits-muted">licensed under GPLv3</div>
+          <div class="credits-line credits-muted">source: github.com/AmamiyaMion/rewind2026</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       INITIAL CONTROL PANEL（选择本地音频 / 一键开始全屏播放）
+  ========================================================================= -->
+  <div id="setup-overlay">
+    <div class="setup-card">
+      <div class="setup-kicker">
+        <span>REWIND 2026 // MOTION TYPOGRAPHY</span>
+        <span>188 BPM · 03:12</span>
+      </div>
+      <h1 class="setup-title">2026. 班级元旦大屏版</h1>
+      <p class="setup-desc">
+        音频同步驱动的极简纯文字动态排版。进入播放后将自动隐藏所有控制栏与鼠标指针，方便直接录屏。
+      </p>
+
+      <label class="drop-zone" id="drop-zone">
+        <input type="file" id="audio-input" accept="audio/*,.opus,.ogg,.mp3,.wav,.flac,.m4a" />
+        <div class="drop-label">
+          <span>选择本地音频文件（或拖放到此处）</span>
+          <span style="font-family: var(--font-mono); font-size: 11px; opacity: 0.6;">log() - SELF.opus</span>
+        </div>
+        <div class="drop-status" id="audio-status">尚未选择音频文件</div>
+      </label>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-fullscreen" disabled>开始全屏播放</button>
+        <button class="btn btn-secondary" id="btn-windowed" disabled>窗口播放</button>
+      </div>
+
+      <div class="setup-options">
+        <label class="checkbox-label">
+          <input type="checkbox" id="chk-preview" />
+          <span>调轴预览模式（显示底部时间码与进度拖动）</span>
+        </label>
+      </div>
+
+      <div class="shortcuts-hint">
+        播放控制：<span class="kbd">Space</span> 暂停/继续 · <span class="kbd">R</span> 从头重播 · <span class="kbd">H</span> 呼出/隐藏此面板 · <span class="kbd">Esc</span> 退出全屏
+      </div>
+    </div>
+  </div>
+
+  <!-- 可选调轴预览条（正常录屏模式下完全不显示） -->
+  <div id="preview-hud">
+    <span id="hud-time">00:00.00 / 03:12</span>
+    <input type="range" id="hud-scrub" min="0" max="192.26" step="0.01" value="0" />
+    <span id="hud-cue">—</span>
+  </div>
+
+  <audio id="audio-el" preload="auto"></audio>
+
+  <script>
+    /* =========================================================================
+       1. 集中时间轴配置区（方便后续按需微调秒数）
+       -------------------------------------------------------------------------
+       音频分析结果：log() - SELF.opus
+       · 总时长：192.26s (03:12.26)
+       · 精确曲速：188.0 BPM（半拍感 94.0 BPM，1 小节 = 1.2766s，2 小节 = 2.5532s）
+       · 关键结构点：
+         00:00.00 – 00:20.43 (Bar 0–16)   前奏：鸟鸣与轻柔八音盒/电钢
+         00:20.43 – 00:40.85 (Bar 16–32)  第一段律动进入（00:30.64 踩镲加入）
+         00:40.85 – 01:03.83 (Bar 32–50)  鼓点撤去，进入安静漂浮琶音主歌
+         01:03.83 – 01:08.94 (Bar 50–54)  重低音脉冲蓄力
+         01:08.94 – 01:11.49 (Bar 54–56)  骤停留白气口（进入第一副歌前）
+         01:11.49 – 01:40.85 (Bar 56–79)  副歌一（轻快、明亮、向前推进）
+         01:42.13 – 02:02.55 (Bar 80–96)  器乐衔接段（01:49.79 鼓组回归）
+         02:02.55 – 02:28.09 (Bar 96–116) 间奏呼吸段（02:22.98–02:28.09 彻底沉静气口）
+         02:28.09 – 02:53.62 (Bar 116–136) 最终副歌（02:38.30 情绪抬升，02:48.51 高潮释放）
+         02:53.62 – 03:06.10 (Bar 136–146) 尾奏：暖和弦消散 + 鸟鸣回归（末声鸟鸣止于 03:06.10）
+         03:06.38 – 03:12.26 (Bar 146–End) 彻底沉静尾声（硬切纯黑片尾铭牌）
+    ========================================================================= */
+
+    const AUDIO_CONFIG = {
+      defaultFile: './log() - SELF.opus',
+      bpm: 188.0,
+      duration: 192.26,
+      globalOffset: 0.0, // 全局微调偏移（秒）：正值整体提前，负值整体延后
+      fullscreenStartDelayMs: 420,
+      windowedStartDelayMs: 120
+    };
+
+    // 背景与场景段落时间范围（秒）
+    const SECTION_RANGES = {
+      noiseIntro:  { start: 0.00,   end: 5.11   }, // 开场降噪网格对齐并清空
+      dimPause:    { start: 30.64,  end: 71.49  }, // 段落二：微暗纯底（含 00:40.85 鼓点抽离，至 01:11.49 切回亮底）
+      maimaiFx:    { start: 76.60,  end: 81.48  }, // 段落三：舞萌 — 半透明单色迪拉熊与 Slide 飞过
+      nixosBg:     { start: 81.70,  end: 86.64  }, // 段落三：NixCN Meetup — 半透明单色 NixOS Logo 背景
+      debianBg:    { start: 97.02,  end: 101.85 }, // 段落三：MiniDebconf Beijing — 半透明单色 Debian Logo 背景
+      interlude:   { start: 120.00, end: 148.09 }, // 段落四：留白间奏（中央细线随音频起伏）
+      bloomChorus: { start: 148.09, end: 173.62 }, // 段落五：展开（浅蓝->浅粉->暖白柔和晕开）
+      outro99:     { start: 173.62, end: 186.06 }, // 段落六：尾奏退回纯底 + 底部进度条停在 99%
+      creditsCut:  { start: 186.38, end: 999.0  }  // 段落七：停顿半拍（0.32s）后干脆硬切纯黑底
+    };
+
+    /**
+     * 主时间轴配置数组（按秒数顺序排布）
+     * 字段说明：
+     * - start / end : 显示起止时间（秒）
+     * - text        : 主文案（留空则纯留白）
+     * - topDate     : 段落二正上方等宽日期（相同日期连续出现时保持静止不闪烁）
+     * - cornerTag   : 段落三左上角等宽标签（相同标签连续出现时保持静止不闪烁）
+     * - variant     : 'default' | 'year' | 'mono' | 'focus' | 'loading' | 'greeting'
+     * - motion      : 'default' | 'snap' | 'slow' | 'stepped'
+     * - catEars     : true 时在右下角极轻点亮两笔极简小猫耳
+     * - flash       : { start, end, text } 弱拍极小极浅碎碎念（闪现约 0.55 秒后收走）
+     */
+    const TIMELINE = [
+      // ==================== 段落一：开场（降噪与打招呼） ====================
+      // 00:00.00 – 00:05.11 为开场降噪动画（细线/空框/微尘随前奏逐一对齐网格后清空）
+      { start: 5.11,   end: 7.50,   text: '2026.', variant: 'year', motion: 'slow' },
+      { start: 7.66,   end: 10.05,  text: '听说大家很想我。', motion: 'default' },
+      { start: 10.21,  end: 15.10,  text: '说实话，收到这句话的时候，我挺意外的。', motion: 'default' },
+      { start: 15.32,  end: 20.22,  text: '我不太擅长太吵的场合，', motion: 'default' },
+      // Bar 16 (00:20.43)：鼓点与合成器律动准点进入
+      { start: 20.43,  end: 25.32,  text: '人一多、信息一密，大脑就会自动降帧。', motion: 'stepped' },
+      { start: 25.53,  end: 27.92,  text: '所以想了想，还是用这三分钟，', motion: 'default' },
+      { start: 28.09,  end: 30.45,  text: '安安静静地和大家打个招呼。', motion: 'default' },
+
+      // ==================== 段落二：停下来（按暂停键） ====================
+      // Bar 24 (00:30.64)：底色柔和压暗一格
+      { start: 30.64,  end: 34.25,  text: '其实过去这一年，开头过得挺狼狈的。', motion: 'slow' },
+      { start: 34.47,  end: 38.08,  text: '在离开之前，我一直把这些藏得挺好的，', motion: 'slow' },
+      { start: 38.30,  end: 40.65,  text: '没怎么跟人提起过。', motion: 'slow' },
+      // Bar 32 (00:40.85)：鼓组突然抽离，进入安静漂浮主歌
+      { start: 40.85,  end: 44.45,  topDate: '[2026.01.19]', text: '期末前一周，撑了很久的那根弦，突然断了。', motion: 'slow' },
+      { start: 44.68,  end: 47.05,  topDate: '[2026.01.20]', text: '第二天去了一趟精神科，', motion: 'slow' },
+      {
+        start: 47.23,  end: 50.28,  topDate: '[2026.01.20]',
+        text: '诊断结果：重度焦虑，中度抑郁。', motion: 'slow',
+        // 弱拍 0.55s 极小极浅闪现，随后 Bar 40 重拍稳稳拉回正中
+        flash: { start: 50.38, end: 50.94, text: '（以前总以为咬咬牙就能过去。）' }
+      },
+      { start: 51.06,  end: 53.44,  topDate: '[2026.02.28]', text: '开学前夕，整个人都只想往外逃，', motion: 'slow' },
+      { start: 53.62,  end: 55.98,  topDate: '[2026.02.28]', text: '实在没办法再推开教室的门了。', motion: 'slow' },
+      { start: 56.17,  end: 59.78,  topDate: '[2026.03.02]', text: '于是请了假，后来干脆休学，先停了下来。', motion: 'slow' },
+      { start: 60.00,  end: 63.62,  text: '这大概就是今年大部分时间，我都不在教室里的原因。', motion: 'slow' },
+      // Bar 50 (01:03.83)：低频脉冲蓄力段
+      { start: 63.83,  end: 68.70,  text: '不是故意消失，只是那时候真的太累了。', motion: 'slow' },
+      // Bar 54 (01:08.94)：音乐骤停留白气口
+      { start: 68.94,  end: 71.28,  text: 'I just needed a break.', variant: 'mono', motion: 'slow' },
+
+      // ==================== 段落三：转折（这一年的切片） ====================
+      // Bar 56 (01:11.49)：副歌一明亮切入，底色回到清爽暖米白，踩重拍切换
+      { start: 71.49,  end: 76.42,  text: '好在，今年也发生了很多和课本无关的事。', motion: 'snap' },
+      {
+        start: 76.60,  end: 80.74,  cornerTag: '[2026.04] 上海',
+        text: '四月去了上海待了一周，然后顺理成章地入坑了舞萌。', motion: 'snap',
+        // 弱拍 0.56s 极小极浅闪现，随后 Bar 64 重拍拉回正中
+        flash: { start: 80.92, end: 81.48, text: '（虽然周六下午的队永远比周五长）' }
+      },
+      { start: 81.70,  end: 86.64,  cornerTag: '[2026.06] NixCN Meetup', text: '六月去了技术社区的聚会，见到了很多同样爱折腾的人。', motion: 'snap' },
+      { start: 86.81,  end: 91.74,  cornerTag: '[2026.07–08] 广东 / 香港', text: '暑假去广东和朋友们见了面，', motion: 'snap' },
+      { start: 91.91,  end: 96.84,  cornerTag: '[2026.07–08] 广东 / 香港', text: '顺手在 HK 给港铁纪念品贡献了七百多块。', motion: 'snap' },
+      { start: 97.02,  end: 101.85, cornerTag: '[2026.10] MiniDebconf Beijing 2026', text: '十月又在北京参加了一场开源社区的聚会。', motion: 'snap' },
+      // Bar 80 (01:42.13)：过渡段开启，角落标签收起
+      { start: 102.13, end: 107.06, text: '其实一直推着我往前走的，从来不是高压和排名，', motion: 'default' },
+      { start: 107.23, end: 109.64, text: '而是好奇心——', motion: 'snap' },
+      // Bar 86 (01:49.79)：鼓组与明亮主旋律重新完整落点
+      { start: 109.79, end: 117.30, text: '是折腾电脑、是听喜欢的歌、是按自己的节奏做点小事。', motion: 'default' },
+
+      // ==================== 段落四：留白（间奏呼吸段） ====================
+      // Bar 94–98 (02:00.00 – 02:05.11)：清空文字，仅留中央极细横线随音乐轻轻起伏
+      { start: 125.11, end: 129.95, text: '今年我才算真正看懂了一个词。', motion: 'slow' },
+      // 干净居中，停留 7.44 秒，不加任何解释
+      { start: 130.21, end: 137.65, text: '神经多样性', variant: 'focus', motion: 'slow' },
+      { start: 137.87, end: 142.74, text: '原来我不是没调好，也不是故意不合群。', motion: 'slow' },
+      // Bar 112–116 (02:22.98 – 02:28.09)：鼓组完全撤离的极致安静气口
+      { start: 142.98, end: 147.82, text: 'My brain just runs on curiosity, balance, and rest.', variant: 'mono', motion: 'slow' },
+
+      // ==================== 段落五：展开（认识自己） ====================
+      // Bar 116 (02:28.09)：最后副歌，背景柔和晕开为低饱和 浅蓝 -> 浅粉 -> 暖白
+      { start: 148.09, end: 150.48, text: '如果一定要说这一年认识了自己什么，', motion: 'default' },
+      { start: 150.64, end: 155.56, text: '大概是终于不再强迫自己去演一个“标准的好学生”。', motion: 'default' },
+      { start: 155.74, end: 158.14, text: '有人需要热闹和催促，', motion: 'default' },
+      // Bar 124 (02:38.30)：副歌情绪完整抬升
+      { start: 158.30, end: 161.95, text: '而我需要安静、清晰的边界，和刚刚好的光线。', motion: 'default' },
+      { start: 162.13, end: 165.78, text: '把音量调到舒服，把自己调回顺手的状态。', motion: 'default' },
+      { start: 165.96, end: 168.34, text: '谢谢大家还记得我，', motion: 'default' },
+      // Bar 132 (02:48.51)：终段温暖释放
+      { start: 168.51, end: 173.40, text: '也谢谢你们，愿意看我把这三分钟放完。', motion: 'slow' },
+
+      // ==================== 段落六：尾奏（99% 与祝福） ====================
+      // Bar 136 (02:53.62)：退回安静暖米白纯底，底部极细进度条平滑走到 99% 并彻底锁死
+      { start: 173.62, end: 176.66, text: '2027 加载中…… 99%', variant: 'loading', motion: 'slow' },
+      { start: 176.81, end: 179.84, text: '祝你们新的一年，能吃顿好的，', motion: 'slow' },
+      { start: 180.00, end: 183.02, text: '能睡个好觉，少一点没必要的折腾。', motion: 'slow' },
+      // 末声鸟鸣落于 03:06.10；停顿半拍（03:06.06–03:06.38）后硬切黑底片尾铭牌
+      { start: 183.19, end: 186.06, text: '元旦快乐。', variant: 'greeting', motion: 'slow', catEars: true }
+    ];
+
+    /* =========================================================================
+       2. DOM & AUDIO / WEB AUDIO API ENGINE
+    ========================================================================= */
+    const stageEl       = document.getElementById('stage');
+    const centerStageEl = document.getElementById('center-stage');
+    const topDateEl     = document.getElementById('top-date');
+    const cornerTagEl   = document.getElementById('corner-tag');
+    const mainLineEl    = document.getElementById('main-line');
+    const asideFlashEl  = document.getElementById('aside-flash');
+    const outroProgEl   = document.getElementById('outro-progress');
+    const progFillEl    = document.getElementById('progress-fill');
+    const progPctEl     = document.getElementById('progress-pct');
+    const catEarsEl     = document.getElementById('cat-ears');
+    const creditsEl     = document.getElementById('credits-plate');
+    const derakkumaEl   = document.getElementById('motif-derakkuma');
+    const nixosBgEl     = document.getElementById('motif-nixos');
+    const debianBgEl    = document.getElementById('motif-debian');
+
+    const setupOverlay  = document.getElementById('setup-overlay');
+    const dropZone      = document.getElementById('drop-zone');
+    const audioInput    = document.getElementById('audio-input');
+    const audioStatus   = document.getElementById('audio-status');
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+    const btnWindowed   = document.getElementById('btn-windowed');
+    const chkPreview    = document.getElementById('chk-preview');
+
+    const previewHud    = document.getElementById('preview-hud');
+    const hudTime       = document.getElementById('hud-time');
+    const hudScrub      = document.getElementById('hud-scrub');
+    const hudCue        = document.getElementById('hud-cue');
+
+    const audioEl       = document.getElementById('audio-el');
+    const canvas        = document.getElementById('fx-canvas');
+    const ctx           = canvas.getContext('2d');
+
+    let audioReady = false;
+    let audioIsBlob = false;
+    let currentBlobUrl = null;
+    let hasStarted = false;
+    let previewMode = false;
+    let audioFinished = false;
+    let startTimerId = null;
+
+    // 可选 URL 参数 ?t=秒数 用于直接定格预览某一帧（常规打开时为 null，不影响录屏界面）
+    const urlParams = new URLSearchParams(window.location.search);
+    let forcedPreviewTime = urlParams.has('t') ? parseFloat(urlParams.get('t')) : null;
+    if (Number.isFinite(forcedPreviewTime)) {
+      setupOverlay.classList.add('hidden');
+      document.body.classList.add('static-preview');
+      hasStarted = true;
+    } else {
+      forcedPreviewTime = null;
+    }
+
+    // Web Audio API（仅在同源 Blob 音频时挂载，避免 file:// CORS 静音陷阱）
+    let audioCtx = null;
+    let analyser = null;
+    let sourceNode = null;
+    let timeData = null;
+    let smoothedAmp = 0;
+
+    function initWebAudioIfSafe() {
+      if (!audioIsBlob || audioCtx) return;
+      try {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) return;
+        audioCtx = new AudioContextCtor();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.82;
+        sourceNode = audioCtx.createMediaElementSource(audioEl);
+        sourceNode.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        timeData = new Uint8Array(analyser.fftSize);
+      } catch (err) {
+        console.warn('Web Audio API fallback active:', err);
+        audioCtx = null;
+        analyser = null;
+      }
+    }
+
+    function sampleAudioAmplitude(t) {
+      if (analyser && timeData && !audioEl.paused) {
+        analyser.getByteTimeDomainData(timeData);
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const v = (timeData[i] - 128) / 128;
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+        // 柔和放大并限幅，保持克制优雅的呼吸感
+        const target = Math.min(1, rms * 3.6);
+        smoothedAmp += (target - smoothedAmp) * 0.14;
+        return smoothedAmp;
+      }
+      // 无 Web Audio 或暂停时的柔和节拍呼吸回退（与 188 BPM 同频）
+      if (audioEl.paused && forcedPreviewTime === null) {
+        smoothedAmp *= 0.9;
+        return smoothedAmp;
+      }
+      const beatPhase = (t * AUDIO_CONFIG.bpm) / 60;
+      const quietFactor = t >= 142.98 ? 0.18 : 0.48;
+      const synth = quietFactor * (0.55 + 0.45 * Math.sin(beatPhase * Math.PI * 0.5));
+      if (forcedPreviewTime !== null) return synth;
+      smoothedAmp += (synth - smoothedAmp) * 0.12;
+      return smoothedAmp;
+    }
+
+    function setAudioSourceFromBlob(blob, label) {
+      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+      currentBlobUrl = URL.createObjectURL(blob);
+      audioIsBlob = true;
+      audioEl.src = currentBlobUrl;
+      audioEl.load();
+      audioStatus.textContent = `已就绪：${label}（支持实时音频波形联动）`;
+      audioStatus.classList.add('ready');
+      enablePlayButtons();
+    }
+
+    function enablePlayButtons() {
+      audioReady = true;
+      btnFullscreen.disabled = false;
+      btnWindowed.disabled = false;
+    }
+
+    // 处理本地文件选择 / 拖拽
+    function handleLocalFile(file) {
+      if (!file) return;
+      setAudioSourceFromBlob(file, file.name);
+    }
+
+    audioInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleLocalFile(e.target.files[0]);
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleLocalFile(file);
+    });
+
+    // 若通过本地 HTTP 服务打开，自动无感加载同目录音频为 Blob；若为 file:// 则尝试预检同目录文件同时鼓励选文件
+    (async function tryAutoLoadAudio() {
+      if (window.location.protocol !== 'file:') {
+        try {
+          const res = await fetch(AUDIO_CONFIG.defaultFile);
+          if (res.ok) {
+            const blob = await res.blob();
+            setAudioSourceFromBlob(blob, 'log() - SELF.opus');
+            return;
+          }
+        } catch (_) {
+          // 忽略，等待用户手动选择
+        }
+      } else {
+        // file:// 环境下测试同目录音频可直接播放（不绑定 MediaElementSource 以防 CORS 静音）
+        audioEl.src = AUDIO_CONFIG.defaultFile;
+        audioEl.addEventListener('loadedmetadata', () => {
+          if (!audioIsBlob) {
+            audioStatus.textContent = '已自动检测到同目录 log() - SELF.opus（重新选择本地文件可启用实时波形联动）';
+            audioStatus.classList.add('ready');
+            enablePlayButtons();
+          }
+        }, { once: true });
+      }
+    })();
+
+    audioEl.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        hudScrub.max = audioEl.duration.toFixed(2);
+      }
+    });
+
+    audioEl.addEventListener('ended', () => {
+      audioFinished = true;
+    });
+
+    /* =========================================================================
+       3. CANVAS FX（确定性时间驱动：开场降噪网格 & 间奏音频起伏细横线）
+    ========================================================================= */
+    let cw = 0, ch = 0, dpr = 1;
+
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = window.innerWidth;
+      ch = window.innerHeight;
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 确定性伪随机生成器，确保每次重播/录屏画面完全一致
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 预生成开场降噪元素（少量微斜细线、散落空框、轻微杂点 -> 对齐进规整 8x5 网格）
+    const NOISE_ELEMENTS = (function buildNoiseScene() {
+      const rand = mulberry32(20260101);
+      const cols = 8;
+      const rows = 5;
+      const lines = [];
+      const boxes = [];
+      const dots = [];
+
+      // 14 条轻微歪斜的细线
+      for (let i = 0; i < 14; i++) {
+        const horiz = i % 2 === 0;
+        const gc = 1 + Math.floor(rand() * (cols - 2));
+        const gr = 1 + Math.floor(rand() * (rows - 2));
+        lines.push({
+          tx: gc / cols,
+          ty: gr / rows,
+          sx: gc / cols + (rand() - 0.5) * 0.14,
+          sy: gr / rows + (rand() - 0.5) * 0.14,
+          len: horiz ? (0.06 + rand() * 0.11) : (0.07 + rand() * 0.12),
+          targetAngle: horiz ? 0 : Math.PI * 0.5,
+          startAngle: (horiz ? 0 : Math.PI * 0.5) + (rand() - 0.5) * 0.42,
+          // 随前奏前 3 个小节分批卡点对齐
+          snapAt: 1.2766 * (1 + (i % 3)),
+          alpha: 0.38 + rand() * 0.24
+        });
+      }
+
+      // 5 个散落空框
+      for (let i = 0; i < 5; i++) {
+        const gc = 1 + Math.floor((i * 1.3 + 0.7) % (cols - 2));
+        const gr = 1 + (i % (rows - 2));
+        boxes.push({
+          tx: (gc + 0.5) / cols,
+          ty: (gr + 0.5) / rows,
+          sx: (gc + 0.5) / cols + (rand() - 0.5) * 0.16,
+          sy: (gr + 0.5) / rows + (rand() - 0.5) * 0.16,
+          w: 0.045 + rand() * 0.045,
+          h: 0.045 + rand() * 0.04,
+          startAngle: (rand() - 0.5) * 0.34,
+          snapAt: 1.2766 * (1 + (i % 3)),
+          alpha: 0.40 + rand() * 0.22
+        });
+      }
+
+      // 26 颗轻微杂点
+      for (let i = 0; i < 26; i++) {
+        dots.push({
+          x: 0.12 + rand() * 0.76,
+          y: 0.14 + rand() * 0.72,
+          vx: (rand() - 0.5) * 0.008,
+          vy: (rand() - 0.5) * 0.008,
+          r: 1.6 + rand() * 1.4,
+          clearAt: 1.8 + rand() * 1.9,
+          alpha: 0.36 + rand() * 0.24
+        });
+      }
+
+      return { lines, boxes, dots };
+    })();
+
+    function easeOutExpo(x) {
+      return x >= 1 ? 1 : 1 - Math.pow(2, -10 * Math.max(0, x));
+    }
+
+    function easeInOutCubic(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function drawOpeningNoise(t) {
+      const { start, end } = SECTION_RANGES.noiseIntro;
+      if (t < start || t >= end) return;
+
+      // 整体入场淡入（0 – 0.4s）与末小节清空（3.83s – 4.95s）
+      const introFade = Math.min(1, t / 0.45);
+      const clearProgress = t > 3.83 ? Math.min(1, (t - 3.83) / 1.08) : 0;
+      const masterAlpha = introFade * (1 - easeInOutCubic(clearProgress));
+      if (masterAlpha <= 0.002) return;
+
+      ctx.save();
+
+      // 参考网格：仅在 2.4s–4.55s 对齐瞬间显现，强化“对齐进规整网格”的清爽感
+      if (t > 2.4 && t < 4.55) {
+        const gridIn = Math.min(1, (t - 2.4) / 0.45);
+        const gridOut = t > 3.75 ? 1 - Math.min(1, (t - 3.75) / 0.75) : 1;
+        const gAlpha = 0.16 * gridIn * gridOut;
+        if (gAlpha > 0.001) {
+          ctx.strokeStyle = `rgba(30, 30, 28, ${gAlpha.toFixed(4)})`;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          for (let c = 1; c < 8; c++) {
+            const x = Math.round((c / 8) * cw) + 0.5;
+            ctx.moveTo(x, ch * 0.12);
+            ctx.lineTo(x, ch * 0.88);
+          }
+          for (let r = 1; r < 5; r++) {
+            const y = Math.round((r / 5) * ch) + 0.5;
+            ctx.moveTo(cw * 0.1, y);
+            ctx.lineTo(cw * 0.9, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 轻微杂点（随对齐提前消散）
+      for (const d of NOISE_ELEMENTS.dots) {
+        const dotFade = t > d.clearAt ? Math.max(0, 1 - (t - d.clearAt) / 0.45) : 1;
+        const a = d.alpha * dotFade * introFade;
+        if (a <= 0.002) continue;
+        const px = (d.x + d.vx * t) * cw;
+        const py = (d.y + d.vy * t) * ch;
+        ctx.fillStyle = `rgba(30, 30, 28, ${a.toFixed(4)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 微斜细线 -> 按鼓点分批咔哒对齐网格并收敛清空
+      ctx.lineWidth = 1.85;
+      for (const ln of NOISE_ELEMENTS.lines) {
+        const p = t < ln.snapAt ? 0 : easeOutExpo(Math.min(1, (t - ln.snapAt) / 0.34));
+        const cx = lerp(ln.sx, ln.tx, p) * cw;
+        const cy = lerp(ln.sy, ln.ty, p) * ch;
+        const angle = lerp(ln.startAngle, ln.targetAngle, p);
+        const halfLen = (ln.len * Math.min(cw, ch) * 0.65) * (1 - clearProgress * 0.85);
+        if (halfLen < 0.5) continue;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = `rgba(30, 30, 28, ${(ln.alpha * masterAlpha).toFixed(4)})`;
+        ctx.beginPath();
+        ctx.moveTo(-halfLen, 0);
+        ctx.lineTo(halfLen, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 散落空框 -> 对齐网格并收走
+      ctx.lineWidth = 1.75;
+      for (const b of NOISE_ELEMENTS.boxes) {
+        const p = t < b.snapAt ? 0 : easeOutExpo(Math.min(1, (t - b.snapAt) / 0.36));
+        const cx = lerp(b.sx, b.tx, p) * cw;
+        const cy = lerp(b.sy, b.ty, p) * ch;
+        const angle = lerp(b.startAngle, 0, p);
+        const bw = b.w * cw * (1 - clearProgress * 0.35);
+        const bh = b.h * ch * (1 - clearProgress * 0.35);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = `rgba(30, 30, 28, ${(b.alpha * masterAlpha).toFixed(4)})`;
+        ctx.strokeRect(-bw * 0.5, -bh * 0.5, bw, bh);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawInterludeLine(t) {
+      const { start, end } = SECTION_RANGES.interlude;
+      if (t < start - 0.2 || t > end + 0.4) return;
+
+      // 柔和淡入与淡出
+      const fadeIn = Math.min(1, Math.max(0, (t - start) / 1.1));
+      const fadeOut = t > end - 0.6 ? Math.max(0, 1 - (t - (end - 0.6)) / 0.8) : 1;
+      const alpha = 0.78 * easeInOutCubic(fadeIn) * easeInOutCubic(fadeOut);
+      if (alpha <= 0.002) return;
+
+      const amp = sampleAudioAmplitude(t);
+
+      // 纯留白呼吸段（02:00.00 – 02:05.11）居中 50vh，文字出现前优雅沉至 62vh 下方陪伴
+      const shiftProg = easeInOutCubic(Math.min(1, Math.max(0, (t - 124.2) / 0.9)));
+      const baseY = lerp(ch * 0.50, ch * 0.62, shiftProg);
+      const lineWidth = Math.min(cw * 0.50, 740);
+      const x0 = (cw - lineWidth) * 0.5;
+      const segments = 140;
+
+      // 柔和且大屏清晰可见的驻波起伏幅度（像素）
+      const maxDisp = (4.5 + amp * 28.0) * (ch / 1080);
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(30, 30, 28, ${alpha.toFixed(4)})`;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+
+      for (let i = 0; i <= segments; i++) {
+        const u = i / segments; // 0 .. 1
+        // 汉宁窗包络，两端稳稳锚定在水平基准线上
+        const env = Math.sin(Math.PI * u);
+        const windowEnv = env * env;
+
+        const w1 = Math.sin(u * Math.PI * 2.0 - t * 2.6);
+        const w2 = 0.42 * Math.sin(u * Math.PI * 4.0 + t * 4.1);
+        const w3 = 0.18 * Math.sin(u * Math.PI * 6.0 - t * 6.3);
+        const y = baseY + (w1 + w2 + w3) * maxDisp * windowEnv;
+        const x = x0 + u * lineWidth;
+
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 段落三（舞萌）：二次贝塞尔弧线轨迹（贴合 maimai 圆形滑条弧度，从左下划过文字下方再绕右侧扬起，避开正文）
+    function evalMaimaiArc(u) {
+      const p0x = cw * 0.04, p0y = ch * 0.79;
+      const p1x = cw * 0.68, p1y = ch * 1.00;
+      const p2x = cw * 0.97, p2y = ch * 0.34;
+      const inv = 1 - u;
+      const x = inv * inv * p0x + 2 * inv * u * p1x + u * u * p2x;
+      const y = inv * inv * p0y + 2 * inv * u * p1y + u * u * p2y;
+      const dx = 2 * inv * (p1x - p0x) + 2 * u * (p2x - p1x);
+      const dy = 2 * inv * (p1y - p0y) + 2 * u * (p2y - p1y);
+      return { x, y, angle: Math.atan2(dy, dx) };
+    }
+
+    function drawStarShape(cx, cy, outerR, innerR, rot) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = rot - Math.PI * 0.5 + (i * Math.PI) / 5;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+
+    // 舞萌 DX 单色半透明 Slide（弧形箭头轨 + 旋转五角星划过消隐）
+    function drawMaimaiSlide(t) {
+      const { start, end } = SECTION_RANGES.maimaiFx;
+      if (t < start || t >= end) return;
+
+      const elapsed = t - start;
+      const dur = end - start; // ~4.88s
+      const scale = Math.min(cw, ch) / 1080;
+
+      // 0.0s–0.45s 轨道顺次显现，0.42s–4.15s 星星沿弧线飞过并逐一扫清箭头
+      const trackFadeIn = Math.min(1, elapsed / 0.45);
+      const tailFadeOut = t > end - 0.55 ? Math.max(0, (end - t) / 0.55) : 1;
+      const starProg = easeInOutCubic(Math.min(1, Math.max(0, (elapsed - 0.35) / 3.85)));
+      const starU = lerp(0.02, 1.04, starProg);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 13 枚 maimai 标志性弧形尖括号箭头 > > >
+      const count = 13;
+      const chevSize = 20 * scale;
+      ctx.lineWidth = Math.max(2.6, 3.8 * scale);
+
+      for (let i = 0; i < count; i++) {
+        const u = 0.06 + (i / (count - 1)) * 0.88;
+        // 星星划过后平滑消隐（还原舞萌 Slide 划过吃掉箭头的手感）
+        const remain = u - starU;
+        if (remain < -0.05) continue;
+        const consumeFade = remain < 0.04 ? Math.max(0, (remain + 0.05) / 0.09) : 1;
+        // 顺次渐显
+        const appearAt = (i / count) * 0.32;
+        const localIn = Math.min(1, Math.max(0, (elapsed - appearAt) / 0.25));
+        const alpha = 0.23 * localIn * consumeFade * tailFadeOut;
+        if (alpha <= 0.004) continue;
+
+        const pt = evalMaimaiArc(u);
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.angle);
+        ctx.strokeStyle = `rgba(30, 30, 28, ${alpha.toFixed(4)})`;
+        ctx.beginPath();
+        ctx.moveTo(-chevSize * 0.55, -chevSize * 0.72);
+        ctx.lineTo(chevSize * 0.52, 0);
+        ctx.lineTo(-chevSize * 0.55, chevSize * 0.72);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 旋转的 maimai 五角星 Slide Head（☆）
+      if (starU >= 0 && starU <= 1.03) {
+        const starAlpha = 0.34 * trackFadeIn * tailFadeOut * (starU > 0.94 ? Math.max(0, (1.03 - starU) / 0.09) : 1);
+        if (starAlpha > 0.004) {
+          const sp = evalMaimaiArc(Math.min(1.0, starU));
+          const outerR = 31 * scale;
+          const innerR = 13.5 * scale;
+          const rot = elapsed * 2.8;
+
+          // 外圈微晕实星 + 锐利双轮廓
+          ctx.fillStyle = `rgba(30, 30, 28, ${(starAlpha * 0.22).toFixed(4)})`;
+          ctx.strokeStyle = `rgba(30, 30, 28, ${starAlpha.toFixed(4)})`;
+          ctx.lineWidth = Math.max(2.4, 3.4 * scale);
+          drawStarShape(sp.x, sp.y, outerR, innerR, rot);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(1.4, 1.9 * scale);
+          drawStarShape(sp.x, sp.y, outerR * 0.52, innerR * 0.52, rot);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // 更新段落三单色半透明 SVG 背景彩蛋（迪拉熊飞过 / NixOS Logo / Debian Logo）
+    function updateBgMotifs(t, showCredits) {
+      if (showCredits) {
+        derakkumaEl.style.opacity = '0';
+        nixosBgEl.style.opacity = '0';
+        debianBgEl.style.opacity = '0';
+        return;
+      }
+
+      // 1. 舞萌：迪拉熊紧随 Slide 星星沿同弧线欢快飞过
+      const mm = SECTION_RANGES.maimaiFx;
+      if (t >= mm.start && t < mm.end) {
+        const elapsed = t - mm.start;
+        const dur = mm.end - mm.start;
+        const prog = easeInOutCubic(Math.min(1, elapsed / dur));
+        // 迪拉熊略滞后于星星约 0.14 弧长，像追着 Slide 星星一起滑过画面
+        const bearU = lerp(-0.08, 1.06, prog);
+        const clampedU = Math.max(-0.08, Math.min(1.06, bearU));
+        const pt = evalMaimaiArc(clampedU);
+        // 顺着 188 BPM 轻快小幅上下律动起伏
+        const beatBob = Math.sin((elapsed * AUDIO_CONFIG.bpm / 60) * Math.PI) * 7 * (ch / 1080);
+        const tiltDeg = lerp(-12, 10, prog) + Math.sin(elapsed * 4.5) * 3.5;
+
+        const fadeIn = Math.min(1, elapsed / 0.42);
+        const fadeOut = t > mm.end - 0.52 ? Math.max(0, (mm.end - t) / 0.52) : 1;
+        const alpha = 0.25 * fadeIn * fadeOut;
+
+        derakkumaEl.style.opacity = alpha.toFixed(4);
+        derakkumaEl.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${(pt.y + beatBob).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${tiltDeg.toFixed(2)}deg)`;
+      } else {
+        derakkumaEl.style.opacity = '0';
+      }
+
+      // 2. NixCN Meetup：单色半透明 NixOS 雪花 Logo
+      const nx = SECTION_RANGES.nixosBg;
+      if (t >= nx.start && t < nx.end) {
+        const elapsed = t - nx.start;
+        const dur = nx.end - nx.start;
+        const fadeIn = easeOutExpo(Math.min(1, elapsed / 0.58));
+        const fadeOut = t > nx.end - 0.52 ? easeInOutCubic(Math.max(0, (nx.end - t) / 0.52)) : 1;
+        const rotDeg = lerp(-22, 0, fadeIn) + (elapsed / dur) * 14;
+        const scale = lerp(0.94, 1.0, fadeIn);
+
+        nixosBgEl.style.opacity = (0.145 * fadeIn * fadeOut).toFixed(4);
+        nixosBgEl.style.transform = `scale(${scale.toFixed(4)}) rotate(${rotDeg.toFixed(2)}deg)`;
+      } else {
+        nixosBgEl.style.opacity = '0';
+      }
+
+      // 3. MiniDebconf Beijing 2026：单色半透明 Debian 官方漩涡 Logo
+      const db = SECTION_RANGES.debianBg;
+      if (t >= db.start && t < db.end) {
+        const elapsed = t - db.start;
+        const dur = db.end - db.start;
+        const fadeIn = easeOutExpo(Math.min(1, elapsed / 0.58));
+        const fadeOut = t > db.end - 0.52 ? easeInOutCubic(Math.max(0, (db.end - t) / 0.52)) : 1;
+        const rotDeg = lerp(-8, 0, fadeIn) + (elapsed / dur) * 6;
+        const scale = lerp(0.93, 1.0, fadeIn) + (elapsed / dur) * 0.03;
+
+        debianBgEl.style.opacity = (0.155 * fadeIn * fadeOut).toFixed(4);
+        debianBgEl.style.transform = `scale(${scale.toFixed(4)}) rotate(${rotDeg.toFixed(2)}deg)`;
+      } else {
+        debianBgEl.style.opacity = '0';
+      }
+    }
+
+    /* =========================================================================
+       4. TIMELINE RENDERER（音频进度单源驱动，无漂移）
+    ========================================================================= */
+    let activeCueIndex = -2;
+    let activeFlashKey = '';
+    let currentTheme = 'paper';
+    let currentTopDate = '';
+    let currentCornerTag = '';
+    let currentCatEars = false;
+    let currentCredits = false;
+
+    function resolveTheme(t) {
+      if (t >= SECTION_RANGES.creditsCut.start) return 'black';
+      if (t >= SECTION_RANGES.outro99.start)    return 'outro';
+      if (t >= SECTION_RANGES.bloomChorus.start) return 'bloom';
+      if (t >= SECTION_RANGES.dimPause.start && t < SECTION_RANGES.dimPause.end) return 'dim';
+      return 'paper';
+    }
+
+    function applyMainLine(cue, isInstantClear) {
+      // 清空动态类名
+      mainLineEl.className = '';
+
+      if (!cue || !cue.text) {
+        mainLineEl.classList.add(isInstantClear ? 'leave-instant' : 'leave-clean');
+        return;
+      }
+
+      if (cue.variant && cue.variant !== 'default') {
+        mainLineEl.classList.add(`variant-${cue.variant}`);
+      }
+
+      // 强制重置一次初始态再触发入场过渡，保证每句节奏干净利落
+      mainLineEl.textContent = cue.text;
+      mainLineEl.style.transition = 'none';
+      mainLineEl.style.opacity = '0';
+      const yOffset = cue.motion === 'snap' ? 6 : (cue.motion === 'slow' ? 8 : 10);
+      mainLineEl.style.transform = `translateY(${yOffset}px)`;
+
+      // 触发 reflow
+      void mainLineEl.offsetWidth;
+
+      mainLineEl.style.transition = '';
+      mainLineEl.style.opacity = '';
+      mainLineEl.style.transform = '';
+      mainLineEl.classList.add(`enter-${cue.motion || 'default'}`);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec);
+      const m = Math.floor(s / 60);
+      const r = s - m * 60;
+      return `${String(m).padStart(2, '0')}:${r < 10 ? '0' : ''}${r.toFixed(2)}`;
+    }
+
+    function renderFrame() {
+      const rawT = forcedPreviewTime !== null
+        ? forcedPreviewTime
+        : (audioFinished ? AUDIO_CONFIG.duration : (audioEl.currentTime || 0));
+      const t = Math.max(0, rawT + AUDIO_CONFIG.globalOffset);
+
+      // 1. 更新主题底色与转场
+      const theme = resolveTheme(t);
+      if (theme !== currentTheme) {
+        currentTheme = theme;
+        stageEl.setAttribute('data-theme', theme);
+      }
+
+      // 2. 段落四（留白）布局微调
+      const inInterlude = t >= SECTION_RANGES.interlude.start && t < SECTION_RANGES.interlude.end;
+      centerStageEl.classList.toggle('interlude-layout', inInterlude);
+
+      // 3. 段落七：片尾纯黑硬切铭牌
+      const showCredits = t >= SECTION_RANGES.creditsCut.start;
+      if (showCredits !== currentCredits) {
+        currentCredits = showCredits;
+        creditsEl.classList.toggle('active', showCredits);
+      }
+
+      // 4. 画布特效层（开场降噪 / 舞萌 Slide / 间奏音频起伏细线）与背景 Logo 彩蛋
+      ctx.clearRect(0, 0, cw, ch);
+      if (!showCredits) {
+        drawOpeningNoise(t);
+        drawMaimaiSlide(t);
+        drawInterludeLine(t);
+      }
+      updateBgMotifs(t, showCredits);
+
+      // 5. 查找当前激活文案与弱拍碎碎念
+      let foundIdx = -1;
+      let activeFlashText = '';
+      let activeFlashId = '';
+      let activeTopDate = '';
+      let activeCornerTag = '';
+      let showCatEars = false;
+
+      if (!showCredits) {
+        for (let i = 0; i < TIMELINE.length; i++) {
+          const c = TIMELINE[i];
+          if (t >= c.start && t < c.end) {
+            foundIdx = i;
+            if (c.topDate) activeTopDate = c.topDate;
+            if (c.cornerTag) activeCornerTag = c.cornerTag;
+            if (c.catEars) {
+              // 在“元旦快乐。”出现约 0.42s 后极轻点亮右下角小猫耳
+              showCatEars = (t - c.start) >= 0.42;
+            }
+          }
+          if (c.flash && t >= c.flash.start && t < c.flash.end) {
+            activeFlashText = c.flash.text;
+            activeFlashId = `f-${i}`;
+          }
+          // 连续同日期/同标签句间缝隙（及含弱拍闪现时段内）保持标签静止不闪烁
+          const blockEnd = c.flash ? Math.max(c.end, c.flash.end) : c.end;
+          if (t >= c.start && t < blockEnd) {
+            if (c.topDate && !activeTopDate) activeTopDate = c.topDate;
+            if (c.cornerTag && !activeCornerTag) activeCornerTag = c.cornerTag;
+          }
+          if (i + 1 < TIMELINE.length) {
+            const next = TIMELINE[i + 1];
+            if (t >= blockEnd && t < next.start && (next.start - blockEnd) < 0.6) {
+              if (c.topDate && next.topDate === c.topDate) activeTopDate = c.topDate;
+              if (c.cornerTag && next.cornerTag === c.cornerTag) activeCornerTag = c.cornerTag;
+            }
+          }
+        }
+      }
+
+      // 更新正上方日期（仅在变化时过渡）
+      if (activeTopDate !== currentTopDate) {
+        currentTopDate = activeTopDate;
+        if (activeTopDate) {
+          topDateEl.textContent = activeTopDate;
+          topDateEl.classList.add('visible');
+        } else {
+          topDateEl.classList.remove('visible');
+        }
+      }
+
+      // 更新角落日期/地点标签（仅在变化时过渡）
+      if (activeCornerTag !== currentCornerTag) {
+        currentCornerTag = activeCornerTag;
+        if (activeCornerTag) {
+          cornerTagEl.textContent = activeCornerTag;
+          cornerTagEl.classList.add('visible');
+        } else {
+          cornerTagEl.classList.remove('visible');
+        }
+      }
+
+      // 更新主文案
+      if (foundIdx !== activeCueIndex) {
+        activeCueIndex = foundIdx;
+        applyMainLine(foundIdx >= 0 ? TIMELINE[foundIdx] : null, showCredits);
+      }
+
+      // 更新弱拍括号碎碎念
+      if (activeFlashId !== activeFlashKey) {
+        activeFlashKey = activeFlashId;
+        if (activeFlashText) {
+          asideFlashEl.textContent = activeFlashText;
+          asideFlashEl.classList.add('visible');
+        } else {
+          asideFlashEl.classList.remove('visible');
+        }
+      }
+
+      // 6. 段落六：尾奏底部进度条（精准停在 99%，切黑底前永不跳到 100%）
+      const inOutro = t >= SECTION_RANGES.outro99.start && t < SECTION_RANGES.outro99.end;
+      if (showCredits) {
+        outroProgEl.classList.remove('visible');
+        outroProgEl.classList.add('hard-hide');
+      } else {
+        outroProgEl.classList.remove('hard-hide');
+        outroProgEl.classList.toggle('visible', inOutro);
+        if (inOutro) {
+          const elapsed = t - SECTION_RANGES.outro99.start;
+          // 前 2.35 秒柔和加载至 99%，之后彻底定格在 99% 直至收尾
+          const p = Math.min(1, elapsed / 2.35);
+          const eased = 1 - Math.pow(1 - p, 3.2);
+          const pct = Math.min(99, Math.floor(eased * 99.4));
+          const widthPct = Math.min(99, eased * 99);
+          progFillEl.style.width = `${widthPct.toFixed(2)}%`;
+          progPctEl.textContent = `${pct}%`;
+        }
+      }
+
+      // 7. 极简小猫耳彩蛋
+      if (showCredits) {
+        catEarsEl.classList.remove('visible');
+        catEarsEl.classList.add('hard-hide');
+        currentCatEars = false;
+      } else if (showCatEars !== currentCatEars) {
+        currentCatEars = showCatEars;
+        catEarsEl.classList.remove('hard-hide');
+        catEarsEl.classList.toggle('visible', showCatEars);
+      }
+
+      // 8. 调轴预览 HUD（仅预览模式开启）
+      if (previewMode && hasStarted) {
+        const dur = Number.isFinite(audioEl.duration) ? audioEl.duration : AUDIO_CONFIG.duration;
+        hudTime.textContent = `${formatTime(t)} / ${formatTime(dur)}`;
+        if (document.activeElement !== hudScrub) {
+          hudScrub.value = Math.min(dur, rawT).toFixed(2);
+        }
+        hudCue.textContent = showCredits
+          ? '[片尾铭牌]'
+          : (foundIdx >= 0 ? `#${foundIdx + 1} ${TIMELINE[foundIdx].text}` : (activeFlashText || '（留白）'));
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+
+    /* =========================================================================
+       5. PLAYBACK & RECORDING CONTROLS
+    ========================================================================= */
+    function resetVisualState() {
+      activeCueIndex = -2;
+      activeFlashKey = '';
+      currentTopDate = '';
+      currentCornerTag = '';
+      currentCatEars = false;
+      currentCredits = false;
+      topDateEl.classList.remove('visible');
+      cornerTagEl.classList.remove('visible');
+      asideFlashEl.classList.remove('visible');
+      catEarsEl.classList.remove('visible', 'hard-hide');
+      outroProgEl.classList.remove('visible', 'hard-hide');
+      creditsEl.classList.remove('active');
+      derakkumaEl.style.opacity = '0';
+      nixosBgEl.style.opacity = '0';
+      debianBgEl.style.opacity = '0';
+      mainLineEl.textContent = '';
+      mainLineEl.className = 'leave-instant';
+      progFillEl.style.width = '0%';
+      progPctEl.textContent = '0%';
+    }
+
+    async function beginPlayback(wantFullscreen) {
+      if (!audioReady) return;
+      if (startTimerId) {
+        clearTimeout(startTimerId);
+        startTimerId = null;
+      }
+
+      previewMode = chkPreview.checked;
+      forcedPreviewTime = null;
+      document.body.classList.remove('static-preview');
+      hasStarted = true;
+      audioFinished = false;
+
+      initWebAudioIfSafe();
+      if (audioCtx && audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
+
+      setupOverlay.classList.add('hidden');
+      previewHud.classList.toggle('enabled', previewMode);
+      document.body.classList.toggle('recording-active', !previewMode);
+
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      resetVisualState();
+
+      if (wantFullscreen && document.documentElement.requestFullscreen) {
+        try {
+          await document.documentElement.requestFullscreen();
+        } catch (_) {
+          // 若浏览器拒绝全屏仍继续无边框播放
+        }
+      }
+
+      const delay = wantFullscreen
+        ? AUDIO_CONFIG.fullscreenStartDelayMs
+        : AUDIO_CONFIG.windowedStartDelayMs;
+
+      startTimerId = setTimeout(() => {
+        audioEl.currentTime = 0;
+        audioEl.play().catch((err) => console.error('Audio play failed:', err));
+      }, delay);
+    }
+
+    function replayFromStart() {
+      if (!audioReady || !hasStarted) return;
+      if (startTimerId) {
+        clearTimeout(startTimerId);
+        startTimerId = null;
+      }
+      audioFinished = false;
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      resetVisualState();
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      audioEl.play().catch(() => {});
+    }
+
+    function togglePause() {
+      if (!audioReady || !hasStarted) return;
+      if (audioFinished) {
+        replayFromStart();
+        return;
+      }
+      if (audioEl.paused) {
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        audioEl.play().catch(() => {});
+      } else {
+        audioEl.pause();
+      }
+    }
+
+    function toggleOverlay() {
+      const isHidden = setupOverlay.classList.contains('hidden');
+      if (isHidden) {
+        setupOverlay.classList.remove('hidden');
+        document.body.classList.remove('recording-active');
+      } else if (hasStarted) {
+        setupOverlay.classList.add('hidden');
+        document.body.classList.toggle('recording-active', !previewMode);
+      }
+    }
+
+    btnFullscreen.addEventListener('click', () => beginPlayback(true));
+    btnWindowed.addEventListener('click', () => beginPlayback(false));
+
+    hudScrub.addEventListener('input', () => {
+      audioFinished = false;
+      audioEl.currentTime = parseFloat(hudScrub.value) || 0;
+    });
+
+    // 全局键盘控制：Space 暂停/继续、R 从头重播、H 呼出控制面板
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
+
+      if (e.code === 'Space') {
+        if (!hasStarted) return;
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === 'r' || e.key === 'R') {
+        if (!hasStarted) return;
+        e.preventDefault();
+        replayFromStart();
+      } else if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        toggleOverlay();
+      } else if (previewMode && hasStarted) {
+        const step = e.shiftKey ? 0.25 : 2.0;
+        if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          audioFinished = false;
+          audioEl.currentTime = Math.min(AUDIO_CONFIG.duration, audioEl.currentTime + step);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          audioFinished = false;
+          audioEl.currentTime = Math.max(0, audioEl.currentTime - step);
+        }
+      }
+    });
+
+    // 启动渲染循环
+    requestAnimationFrame(renderFrame);
+  </script>
+</body>
+</html>
