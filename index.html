@@ -367,6 +367,30 @@
       transition: transform 0.8s var(--ease-soft);
     }
 
+    /* 主文案下方极轻注解（如“神经多样性”的去病化短注，绝对定位不偏移主文案居中） */
+    #sub-note {
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translate(-50%, 6px);
+      margin-top: 0.72em;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: clamp(14px, 1.18vw, 20px);
+      font-weight: 400;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+      opacity: 0;
+      transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+      pointer-events: none;
+    }
+
+    #sub-note.visible {
+      opacity: 0.76;
+      transform: translate(-50%, 0);
+      transition: opacity 0.65s var(--ease-soft) 0.25s, transform 0.65s var(--ease-metro) 0.25s;
+    }
+
     /* =========================================================================
        WEAK-BEAT ASIDE FLASH（括号碎碎念：弱拍极小极浅闪现 ~0.55s）
     ========================================================================= */
@@ -482,7 +506,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background-color: var(--bg-black);
+      background-color: transparent;
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -498,15 +522,19 @@
     .credits-inner {
       text-align: center;
       font-family: var(--font-mono);
-      font-size: clamp(22px, 2.0vw, 34px);
+      font-size: clamp(20px, 1.85vw, 31px);
       font-weight: 400;
-      line-height: 1.85;
+      line-height: 1.78;
       letter-spacing: 0.03em;
       color: var(--ink-dark-primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 86vw;
     }
 
     .credits-block + .credits-block {
-      margin-top: 1.45em;
+      margin-top: 1.25em;
     }
 
     .credits-line {
@@ -521,11 +549,60 @@
       color: var(--ink-dark-secondary);
     }
 
+    .credits-music-card {
+      margin-top: 1.25em;
+      padding: 0.9em 1.25em;
+      border-top: 1px solid rgba(240, 238, 232, 0.14);
+      border-bottom: 1px solid rgba(240, 238, 232, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.05em;
+      text-align: left;
+    }
+
+    .credits-cover {
+      display: none;
+      width: 4.4em;
+      height: 4.4em;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid rgba(240, 238, 232, 0.22);
+      background-color: #111111;
+    }
+
+    .credits-cover.loaded {
+      display: block;
+    }
+
+    .credits-music-meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.22em;
+      line-height: 1.5;
+    }
+
+    .credits-music-title {
+      font-size: 0.84em;
+      color: var(--ink-dark-primary);
+    }
+
+    .credits-music-sub {
+      font-size: 0.68em;
+      color: var(--ink-dark-secondary);
+    }
+
+    .credits-music-note {
+      font-size: 0.60em;
+      color: #8E8C85;
+    }
+
     /* 行内正经 NixOS SVG 徽标：略高于字高且垂直居中，扁平锐利无发光 */
     .nixos-inline-logo {
       display: inline-block;
-      width: 1.75em;
-      height: 1.75em;
+      width: 1.8em;
+      height: 1.8em;
       margin: 0 0.36em;
       vertical-align: middle;
       flex-shrink: 0;
@@ -632,14 +709,17 @@
     .drop-status {
       font-family: var(--font-mono);
       font-size: 12px;
+      line-height: 1.55;
       color: var(--ink-secondary);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      word-break: break-word;
     }
 
     .drop-status.ready {
       color: #265947;
+    }
+
+    .drop-status.warn {
+      color: #9A5B13;
     }
 
     .btn-row {
@@ -863,6 +943,7 @@
       <div id="line-anchor">
         <div id="top-date"></div>
         <div id="main-line"></div>
+        <div id="sub-note"></div>
       </div>
     </section>
 
@@ -914,6 +995,16 @@
           </div>
           <div class="credits-line">made with FLOSS</div>
           <div class="credits-line credits-muted">Assisted-by: Antigravity(gemini-4-neon xhigh)</div>
+        </div>
+
+        <!-- 音乐信息与运行时从 Opus 元数据提取的专辑封面 -->
+        <div class="credits-music-card" aria-label="配乐与版权信息">
+          <img id="credits-cover" class="credits-cover" alt="Album Cover" />
+          <div class="credits-music-meta">
+            <div class="credits-music-title">music: log() - SELF (from rhythm game "vivid/stasis")</div>
+            <div class="credits-music-sub">℗ 2025 log() (Banyapon Duangnoom) · vivid/stasis © Team Vividstasis</div>
+            <div class="credits-music-note">audio &amp; jacket artwork © respective owners · not covered by GPLv3</div>
+          </div>
         </div>
 
         <div class="credits-block">
@@ -1074,10 +1165,10 @@
         // 弱拍 0.56s 极小极浅闪现，随后 Bar 64 重拍拉回正中
         flash: { start: 80.92, end: 81.48, text: '（虽然周六下午的队永远比周五长）' }
       },
-      { start: 81.70,  end: 86.64,  cornerTag: '[2026.06] NixCN Meetup', text: '六月去了技术社区的聚会，见到了很多同样爱折腾的人。', motion: 'snap' },
+      { start: 81.70,  end: 86.64,  cornerTag: '[2026.06] NixCN Meetup', text: '六月去了 NixCN，把屏幕里一起折腾系统的 ID 换成了真人。', motion: 'snap' },
       { start: 86.81,  end: 91.74,  cornerTag: '[2026.07–08] 广东 / 香港', text: '暑假去广东和朋友们见了面，', motion: 'snap' },
       { start: 91.91,  end: 96.84,  cornerTag: '[2026.07–08] 广东 / 香港', text: '顺手在 HK 给港铁纪念品贡献了七百多块。', motion: 'snap' },
-      { start: 97.02,  end: 101.85, cornerTag: '[2026.10] MiniDebconf Beijing 2026', text: '十月又在北京参加了一场开源社区的聚会。', motion: 'snap' },
+      { start: 97.02,  end: 101.85, cornerTag: '[2026.10] MiniDebconf Beijing 2026', text: '十月去北京听了一整天开源分享，顺便见识了什么叫“用爱发电”。', motion: 'snap' },
       // Bar 80 (01:42.13)：过渡段开启，角落标签收起
       { start: 102.13, end: 107.06, text: '其实一直推着我往前走的，从来不是高压和排名，', motion: 'default' },
       { start: 107.23, end: 109.64, text: '而是好奇心——', motion: 'snap' },
@@ -1087,8 +1178,13 @@
       // ==================== 段落四：留白（间奏呼吸段） ====================
       // Bar 94–98 (02:00.00 – 02:05.11)：清空文字，仅留中央极细横线随音乐轻轻起伏
       { start: 125.11, end: 129.95, text: '今年我才算真正看懂了一个词。', motion: 'slow' },
-      // 干净居中，停留 7.44 秒，不加任何解释
-      { start: 130.21, end: 137.65, text: '神经多样性', variant: 'focus', motion: 'slow' },
+      // 干净居中停留 7.44 秒，下方极轻去病化短注避免现场误读
+      {
+        start: 130.21, end: 137.65,
+        text: '神经多样性',
+        subtext: 'Neurodiversity — 大脑的运行方式本来就不止一种',
+        variant: 'focus', motion: 'slow'
+      },
       { start: 137.87, end: 142.74, text: '原来我不是没调好，也不是故意不合群。', motion: 'slow' },
       // Bar 112–116 (02:22.98 – 02:28.09)：鼓组完全撤离的极致安静气口
       { start: 142.98, end: 147.82, text: 'My brain just runs on curiosity, balance, and rest.', variant: 'mono', motion: 'slow' },
@@ -1122,12 +1218,14 @@
     const topDateEl     = document.getElementById('top-date');
     const cornerTagEl   = document.getElementById('corner-tag');
     const mainLineEl    = document.getElementById('main-line');
+    const subNoteEl     = document.getElementById('sub-note');
     const asideFlashEl  = document.getElementById('aside-flash');
     const outroProgEl   = document.getElementById('outro-progress');
     const progFillEl    = document.getElementById('progress-fill');
     const progPctEl     = document.getElementById('progress-pct');
     const catEarsEl     = document.getElementById('cat-ears');
     const creditsEl     = document.getElementById('credits-plate');
+    const creditsCoverEl = document.getElementById('credits-cover');
     const derakkumaEl   = document.getElementById('motif-derakkuma');
     const nixosBgEl     = document.getElementById('motif-nixos');
     const debianBgEl    = document.getElementById('motif-debian');
@@ -1152,6 +1250,7 @@
     let audioReady = false;
     let audioIsBlob = false;
     let currentBlobUrl = null;
+    let currentCoverUrl = null;
     let hasStarted = false;
     let previewMode = false;
     let audioFinished = false;
@@ -1173,7 +1272,11 @@
     let analyser = null;
     let sourceNode = null;
     let timeData = null;
+    let freqData = null;
     let smoothedAmp = 0;
+
+    const SPECTRUM_BARS = 72;
+    const smoothedSpectrum = new Float32Array(SPECTRUM_BARS);
 
     function initWebAudioIfSafe() {
       if (!audioIsBlob || audioCtx) return;
@@ -1182,12 +1285,15 @@
         if (!AudioContextCtor) return;
         audioCtx = new AudioContextCtor();
         analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        analyser.smoothingTimeConstant = 0.82;
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.78;
+        analyser.minDecibels = -86;
+        analyser.maxDecibels = -18;
         sourceNode = audioCtx.createMediaElementSource(audioEl);
         sourceNode.connect(analyser);
         analyser.connect(audioCtx.destination);
         timeData = new Uint8Array(analyser.fftSize);
+        freqData = new Uint8Array(analyser.frequencyBinCount);
       } catch (err) {
         console.warn('Web Audio API fallback active:', err);
         audioCtx = null;
@@ -1222,15 +1328,207 @@
       return smoothedAmp;
     }
 
-    function setAudioSourceFromBlob(blob, label) {
+    // 采集全程底部频谱（对数频率映射 32Hz–14kHz；未启用 Web Audio 或定格预览时提供平滑节拍回退）
+    function sampleSpectrumBins(t, count) {
+      const out = new Float32Array(count);
+      if (analyser && freqData && !audioEl.paused) {
+        analyser.getByteFrequencyData(freqData);
+        const sr = audioCtx ? audioCtx.sampleRate : 48000;
+        const nyquist = sr * 0.5;
+        const binCount = freqData.length;
+        const minFreq = 32;
+        const maxFreq = Math.min(14000, nyquist * 0.88);
+        const ratio = maxFreq / minFreq;
+
+        for (let i = 0; i < count; i++) {
+          const f0 = minFreq * Math.pow(ratio, i / count);
+          const f1 = minFreq * Math.pow(ratio, (i + 1) / count);
+          const b0 = Math.max(0, Math.min(binCount - 1, Math.floor((f0 / nyquist) * binCount)));
+          const b1 = Math.max(b0, Math.min(binCount - 1, Math.ceil((f1 / nyquist) * binCount)));
+          let sum = 0;
+          let peak = 0;
+          for (let b = b0; b <= b1; b++) {
+            const v = freqData[b] / 255;
+            sum += v;
+            if (v > peak) peak = v;
+          }
+          const avg = sum / (b1 - b0 + 1);
+          // 适度高频听感补偿，让清脆高频与鸟鸣也在右侧轻微跃动
+          const tilt = 0.88 + 0.34 * (i / (count - 1));
+          out[i] = Math.min(1, (avg * 0.65 + peak * 0.35) * tilt);
+        }
+        return out;
+      }
+
+      // 暂停状态平滑回落至零；无 Web Audio 或 ?t= 定格预览时按曲式能量生成克制频谱
+      if (audioEl.paused && forcedPreviewTime === null) {
+        return out;
+      }
+
+      // 按 log() - SELF.opus 实际段落能量曲线粗略缩放
+      let energy = 0.52;
+      if (t < 20.43) energy = 0.16;
+      else if (t < 40.85) energy = 0.58;
+      else if (t < 63.83) energy = 0.36;
+      else if (t < 68.94) energy = 0.72;
+      else if (t < 71.49) energy = 0.14;
+      else if (t < 142.98) energy = 0.66;
+      else if (t < 148.09) energy = 0.11;
+      else if (t < 173.62) energy = 0.74;
+      else if (t < 186.2) energy = Math.max(0.04, 0.24 * (1 - (t - 173.62) / 13.5));
+      else energy = Math.max(0, 0.05 * (1 - (t - 186.2) / 4.0));
+
+      const beat = (t * AUDIO_CONFIG.bpm) / 60;
+      const kick = Math.pow(0.5 + 0.5 * Math.cos(beat * Math.PI * 2), 3);
+      for (let i = 0; i < count; i++) {
+        const u = i / (count - 1);
+        const bassWeight = Math.exp(-u * 4.2) * (0.45 + 0.55 * kick);
+        const midWave = Math.exp(-Math.pow((u - 0.38) / 0.28, 2)) * (0.5 + 0.5 * Math.sin(u * 14 - t * 3.8));
+        const hiWave = Math.exp(-Math.pow((u - 0.78) / 0.22, 2)) * (0.45 + 0.55 * Math.sin(u * 23 + t * 5.2));
+        const val = energy * (bassWeight * 0.95 + midWave * 0.72 + hiWave * 0.45);
+        out[i] = Math.max(0, Math.min(1, val));
+      }
+      return out;
+    }
+
+    // 从载入的 Ogg Opus 音频中纯前端动态解析 OpusTags -> METADATA_BLOCK_PICTURE（支持跨多 Ogg 页重组）
+    async function extractCoverFromOpusBlob(blob) {
+      try {
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const len = bytes.length;
+        if (len < 36 || bytes[0] !== 0x4F || bytes[1] !== 0x67 || bytes[2] !== 0x67 || bytes[3] !== 0x53) {
+          return null;
+        }
+
+        // 重组 Ogg 数据包，读取到第 2 个包（OpusTags）为止
+        const packets = [];
+        const chunks = [];
+        let chunkTotal = 0;
+        let pos = 0;
+
+        while (pos + 27 <= len && packets.length < 2) {
+          if (bytes[pos] !== 0x4F || bytes[pos + 1] !== 0x67 || bytes[pos + 2] !== 0x67 || bytes[pos + 3] !== 0x53) {
+            break;
+          }
+          const nSeg = bytes[pos + 26];
+          if (pos + 27 + nSeg > len) break;
+          let segPos = pos + 27 + nSeg;
+          let pageBodyLen = 0;
+          for (let i = 0; i < nSeg; i++) pageBodyLen += bytes[pos + 27 + i];
+          if (segPos + pageBodyLen > len) break;
+
+          for (let i = 0; i < nSeg; i++) {
+            const segLen = bytes[pos + 27 + i];
+            if (segLen > 0) {
+              chunks.push(bytes.subarray(segPos, segPos + segLen));
+              chunkTotal += segLen;
+              segPos += segLen;
+            }
+            if (segLen < 255) {
+              const pkt = new Uint8Array(chunkTotal);
+              let off = 0;
+              for (const ch of chunks) {
+                pkt.set(ch, off);
+                off += ch.length;
+              }
+              packets.push(pkt);
+              chunks.length = 0;
+              chunkTotal = 0;
+              if (packets.length >= 2) break;
+            }
+          }
+          pos = pos + 27 + nSeg + pageBodyLen;
+        }
+
+        if (packets.length < 2) return null;
+        const tags = packets[1];
+        const dec = new TextDecoder('utf-8');
+        if (tags.length < 16 || dec.decode(tags.subarray(0, 8)) !== 'OpusTags') return null;
+
+        const dv = new DataView(tags.buffer, tags.byteOffset, tags.byteLength);
+        let off = 8;
+        const vendorLen = dv.getUint32(off, true);
+        off += 4 + vendorLen;
+        if (off + 4 > tags.length) return null;
+        const commentCount = dv.getUint32(off, true);
+        off += 4;
+
+        let picB64 = null;
+        const prefix = 'metadata_block_picture=';
+        for (let i = 0; i < commentCount && off + 4 <= tags.length; i++) {
+          const cLen = dv.getUint32(off, true);
+          off += 4;
+          if (off + cLen > tags.length) break;
+          // 仅对前 23 字节检查键名，避免对数百 KB 封面串做整段大小写转换
+          if (cLen > prefix.length) {
+            const head = dec.decode(tags.subarray(off, off + prefix.length)).toLowerCase();
+            if (head === prefix) {
+              picB64 = dec.decode(tags.subarray(off + prefix.length, off + cLen));
+              break;
+            }
+          }
+          off += cLen;
+        }
+        if (!picB64) return null;
+
+        // 解码 Base64 -> FLAC METADATA_BLOCK_PICTURE（大端序）
+        const cleanB64 = picB64.replace(/\s+/g, '');
+        const binStr = atob(cleanB64);
+        const raw = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) raw[i] = binStr.charCodeAt(i);
+        if (raw.length < 32) return null;
+
+        const pdv = new DataView(raw.buffer);
+        let p = 4; // skip pictureType
+        const mimeLen = pdv.getUint32(p, false); p += 4;
+        if (p + mimeLen + 4 > raw.length) return null;
+        const mime = dec.decode(raw.subarray(p, p + mimeLen)) || 'image/jpeg';
+        p += mimeLen;
+        const descLen = pdv.getUint32(p, false); p += 4 + descLen;
+        if (p + 20 > raw.length) return null;
+        p += 16; // skip width, height, depth, colors
+        const dataLen = pdv.getUint32(p, false); p += 4;
+        if (p + dataLen > raw.length || dataLen === 0) return null;
+
+        return new Blob([raw.subarray(p, p + dataLen)], { type: mime });
+      } catch (err) {
+        console.warn('Opus cover extraction skipped:', err);
+        return null;
+      }
+    }
+
+    function applyExtractedCover(coverBlob) {
+      if (currentCoverUrl) {
+        URL.revokeObjectURL(currentCoverUrl);
+        currentCoverUrl = null;
+      }
+      if (coverBlob) {
+        currentCoverUrl = URL.createObjectURL(coverBlob);
+        creditsCoverEl.src = currentCoverUrl;
+        creditsCoverEl.classList.add('loaded');
+        return true;
+      }
+      creditsCoverEl.removeAttribute('src');
+      creditsCoverEl.classList.remove('loaded');
+      return false;
+    }
+
+    async function setAudioSourceFromBlob(blob, label) {
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(blob);
       audioIsBlob = true;
       audioEl.src = currentBlobUrl;
       audioEl.load();
-      audioStatus.textContent = `已就绪：${label}（支持实时音频波形联动）`;
+      audioStatus.textContent = `已就绪：${label}（支持实时音频波形与频谱联动）`;
+      audioStatus.classList.remove('warn');
       audioStatus.classList.add('ready');
       enablePlayButtons();
+
+      const coverBlob = await extractCoverFromOpusBlob(blob);
+      if (applyExtractedCover(coverBlob)) {
+        audioStatus.textContent = `已就绪：${label}（实时频谱已启用 · 已从音频提取专辑封面）`;
+      }
     }
 
     function enablePlayButtons() {
@@ -1270,26 +1568,60 @@
       if (file) handleLocalFile(file);
     });
 
-    // 若通过本地 HTTP 服务打开，自动无感加载同目录音频为 Blob；若为 file:// 则尝试预检同目录文件同时鼓励选文件
+    function loadBlobViaXHR(url) {
+      return new Promise((resolve, reject) => {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          xhr.responseType = 'blob';
+          xhr.onload = () => {
+            if ((xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response && xhr.response.size > 0) {
+              resolve(xhr.response);
+            } else {
+              reject(new Error(`XHR status ${xhr.status}`));
+            }
+          };
+          xhr.onerror = () => reject(new Error('XHR blocked'));
+          xhr.send();
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    // 优先尝试自动将同目录音频读取为 Blob（支持 HTTP 及 Firefox 等同目录 file:// XHR，自动启用实时频谱与 Opus 封面提取）
     (async function tryAutoLoadAudio() {
+      const targetUrl = encodeURI(AUDIO_CONFIG.defaultFile);
+
+      // 1. 先尝试 Fetch（HTTP/HTTPS 及允许 fetch 的本地环境）
       if (window.location.protocol !== 'file:') {
         try {
-          const res = await fetch(AUDIO_CONFIG.defaultFile);
+          const res = await fetch(targetUrl);
           if (res.ok) {
             const blob = await res.blob();
-            setAudioSourceFromBlob(blob, 'log() - SELF.opus');
-            return;
+            if (blob.size > 0) {
+              await setAudioSourceFromBlob(blob, 'log() - SELF.opus');
+              return;
+            }
           }
-        } catch (_) {
-          // 忽略，等待用户手动选择
-        }
-      } else {
-        // file:// 环境下测试同目录音频可直接播放（不绑定 MediaElementSource 以防 CORS 静音）
+        } catch (_) {}
+      }
+
+      // 2. 尝试 XMLHttpRequest（Firefox 等浏览器在 file:// 下允许读取同目录文件为 Blob！）
+      try {
+        const blob = await loadBlobViaXHR(targetUrl);
+        await setAudioSourceFromBlob(blob, 'log() - SELF.opus');
+        return;
+      } catch (_) {}
+
+      // 3. 若浏览器（现代 Chrome/Firefox 的 file:// 同源沙箱）阻止脚本读取本地字节，则退回 <audio> 直连播放并醒目提示
+      if (window.location.protocol === 'file:') {
         audioEl.src = AUDIO_CONFIG.defaultFile;
         audioEl.addEventListener('loadedmetadata', () => {
           if (!audioIsBlob) {
-            audioStatus.textContent = '已自动检测到同目录 log() - SELF.opus（重新选择本地文件可启用实时波形联动）';
-            audioStatus.classList.add('ready');
+            audioStatus.textContent = '已检测到同目录音频，但 file:// 安全限制禁止脚本读取封面与真频谱；请点击上方选入/拖入该文件，或用本地 HTTP（python3 -m http.server）打开';
+            audioStatus.classList.remove('ready');
+            audioStatus.classList.add('warn');
             enablePlayButtons();
           }
         }, { once: true });
@@ -1547,6 +1879,46 @@
       ctx.restore();
     }
 
+    // 全程底部半透明极简频谱图（扁平竖条、对数频段、自动适配亮底与纯黑底）
+    function drawBottomSpectrum(t, showCredits) {
+      if (!hasStarted && forcedPreviewTime === null) return;
+
+      const raw = sampleSpectrumBins(t, SPECTRUM_BARS);
+      for (let i = 0; i < SPECTRUM_BARS; i++) {
+        const target = raw[i];
+        if (forcedPreviewTime !== null) {
+          smoothedSpectrum[i] = target;
+        } else {
+          const k = target > smoothedSpectrum[i] ? 0.40 : 0.16;
+          smoothedSpectrum[i] += (target - smoothedSpectrum[i]) * k;
+        }
+      }
+
+      const marginX = cw * 0.025;
+      const usableW = cw - marginX * 2;
+      const step = usableW / SPECTRUM_BARS;
+      const barW = Math.max(2, step * 0.62);
+      const maxH = ch * 0.13;
+      const baseAlpha = showCredits ? 0.20 : 0.15;
+
+      ctx.save();
+      ctx.fillStyle = showCredits
+        ? `rgba(240, 238, 232, ${baseAlpha})`
+        : `rgba(30, 30, 28, ${baseAlpha})`;
+
+      for (let i = 0; i < SPECTRUM_BARS; i++) {
+        // 轻微柔和的幂次映射：安静段克制低伏，重拍与副歌清晰起伏
+        const v = Math.pow(smoothedSpectrum[i], 1.28);
+        const h = v * maxH;
+        if (h < 1.0) continue;
+        const x = marginX + i * step + (step - barW) * 0.5;
+        const y = ch - h;
+        ctx.fillRect(x, y, barW, h);
+      }
+
+      ctx.restore();
+    }
+
     // 段落三（舞萌）：二次贝塞尔弧线轨迹（贴合 maimai 圆形滑条弧度，从左下划过文字下方再绕右侧扬起，避开正文）
     function evalMaimaiArc(u) {
       const p0x = cw * 0.04, p0y = ch * 0.79;
@@ -1739,7 +2111,15 @@
 
       if (!cue || !cue.text) {
         mainLineEl.classList.add(isInstantClear ? 'leave-instant' : 'leave-clean');
+        subNoteEl.classList.remove('visible');
         return;
+      }
+
+      if (cue.subtext) {
+        subNoteEl.textContent = cue.subtext;
+        subNoteEl.classList.add('visible');
+      } else {
+        subNoteEl.classList.remove('visible');
       }
 
       if (cue.variant && cue.variant !== 'default') {
@@ -1793,8 +2173,9 @@
         creditsEl.classList.toggle('active', showCredits);
       }
 
-      // 4. 画布特效层（开场降噪 / 舞萌 Slide / 间奏音频起伏细线）与背景 Logo 彩蛋
+      // 4. 画布特效层（全程底部半透明频谱 / 开场降噪 / 舞萌 Slide / 间奏音频起伏细线）与背景 Logo 彩蛋
       ctx.clearRect(0, 0, cw, ch);
+      drawBottomSpectrum(t, showCredits);
       if (!showCredits) {
         drawOpeningNoise(t);
         drawMaimaiSlide(t);
@@ -1939,6 +2320,7 @@
       currentCredits = false;
       topDateEl.classList.remove('visible');
       cornerTagEl.classList.remove('visible');
+      subNoteEl.classList.remove('visible');
       asideFlashEl.classList.remove('visible');
       catEarsEl.classList.remove('visible', 'hard-hide');
       outroProgEl.classList.remove('visible', 'hard-hide');
@@ -1950,6 +2332,7 @@
       mainLineEl.className = 'leave-instant';
       progFillEl.style.width = '0%';
       progPctEl.textContent = '0%';
+      smoothedSpectrum.fill(0);
     }
 
     async function beginPlayback(wantFullscreen) {
